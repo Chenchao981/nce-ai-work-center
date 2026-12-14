@@ -147,7 +147,7 @@ label input,label select,label textarea{display:block;font-weight:400;margin-top
     </header>
     <div id="failure" class="error" role="alert" hidden></div>
     <div class="filters">
-      <div class="search" data-icon="search"><input id="query" type="search" placeholder="搜索标题、正文、主题或证据" aria-label="搜索记忆" autocomplete="off"></div>
+      <div class="search" data-icon="search"><input id="query" type="search" placeholder="搜索标题、正文、证据或 #编号" aria-label="搜索记忆" autocomplete="off"></div>
       <select id="scope" aria-label="项目或范围"><option value="">全部项目与范围</option></select>
       <select id="status" aria-label="状态"><option value="">全部状态</option></select>
     </div>
@@ -190,7 +190,7 @@ const $ = id => document.getElementById(id);
 const layers = {L1:'全局偏好',L2:'企业知识',L3:'项目记忆',L4:'决策规则',L5:'历史事实',L6:'经验技能'};
 const views = {all:'全部记忆',review:'待核实',history:'历史版本',...layers};
 const statuses = ['待核实','已确认','已验证','文档记载','合理推断','已失效'];
-const colors = {'已确认':'good','已验证':'good','待核实':'warn','文档记载':'info','合理推断':'warn','一致':'good','已变化':'bad','未找到':'bad'};
+const colors = {'已确认':'good','已验证':'good','待核实':'warn','文档记载':'info','合理推断':'warn','一致':'good','已变化':'bad','未找到':'bad','来源待复核':'warn','已失效':'bad'};
 const symbols = {
   all:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   review:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
@@ -248,13 +248,17 @@ function toast(text){
 }
 const formal=r=>['已确认','已验证'].includes(r.status);
 const historyRecord=r=>!r.current||r.status==='已失效';
-let data={records:[],actions:[]}, byId=new Map(), currentView='all', selected=null, busy=false;
+const sourceIssue=r=>['已变化','未找到'].includes(r.source_state);
+function recordStatus(r){
+  if(!r.current)return '历史 · '+r.status;
+  return r.status!=='已失效'&&sourceIssue(r)?'来源待复核':r.status;
+}
+let data={records:[],actions:[]}, byId=new Map(), nextById=new Map(), currentView='all', selected=null, busy=false;
 let visible=[];
 document.querySelectorAll('[data-icon]').forEach(n=>n.prepend(icon(n.dataset.icon)));
-options($('status'),[['','全部状态'],...statuses.map(s=>[s,s])]);
 function inView(r,key){
   if(key==='history')return historyRecord(r);
-  return r.current&&(key==='all'||(key==='review'?(r.status!=='已失效' && (r.needs_review || r.status==='待核实')):r.layer===key));
+  return !historyRecord(r)&&(key==='all'||(key==='review'?r.needs_review:r.layer===key));
 }
 function navigation(){
   $('nav').replaceChildren();
@@ -271,6 +275,8 @@ function navigation(){
   }
   options($('view'),mobile,currentView);
   $('heading').textContent=views[currentView];
+  const choices=currentView==='history'?statuses:statuses.slice(0,-1);
+  options($('status'),[['','全部登记状态'],...choices.map(s=>[s,s])],$('status').value);
   $('status').disabled=currentView==='review';
 }
 function switchView(key){
@@ -288,16 +294,40 @@ function empty(message,sym){
   wrap.append(icon(sym),el('p','',message));
   return wrap;
 }
+// 只沿 previous_id 追溯版本，关联主题保持独立。
+function latestOf(r){
+  const seen=new Set();
+  while(nextById.has(r.id)&&!seen.has(r.id)){
+    seen.add(r.id);
+    r=nextById.get(r.id);
+  }
+  return r;
+}
+function locate(r){
+  currentView=historyRecord(r)?'history':'all';
+  navigation();
+  $('status').value='';
+  if($('scope').value)$('scope').value=r.scope;
+  $('query').value='#'+r.id;
+  render(r.id);
+  show(r.id,true);
+}
+function latestLink(r){
+  const latest=latestOf(r);
+  return button('查看最新版 #'+latest.id+' · '+recordStatus(latest),()=>locate(latest),'plain');
+}
 function render(prefer=null){
   $('app').classList.remove('reading');
   const scope=$('scope').value, status=$('status').value;
-  const terms=$('query').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms=$('query').value.normalize('NFKC').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const idTerm=q=>/^#[0-9]+$/.test(q);
   const list=data.records.filter(r=>inView(r,currentView));
-  visible=list.filter(r=>{
+  const matches=r=>{
     if((scope&&r.scope!==scope)||(status&&r.status!==status))return false;
-    const text=[r.title,r.body,r.topic,r.scope,r.source,r.source_path,r.actor,r.reason,'#'+r.id].join(' ').toLowerCase();
-    return terms.every(q=>text.includes(q));
-  });
+    const text=[r.title,r.body,r.topic,r.scope,r.source,r.source_path,r.actor,r.reason,'#'+r.id].join(' ').normalize('NFKC').toLowerCase();
+    return terms.every(q=>idTerm(q)?q==='#'+r.id:text.includes(q));
+  };
+  visible=list.filter(matches);
   const filtered=Boolean(terms.length||scope||(status&&currentView!=='review'));
   $('clear').hidden=!filtered;
   $('sort').hidden=filtered;
@@ -306,6 +336,15 @@ function render(prefer=null){
   $('rows').scrollTop=0;
   if(!visible.length){
     const wrap=empty(filtered?'没有匹配的记忆':'此视图暂无记录','search');
+    if(currentView==='all'&&terms.some(idTerm)){
+      const old=data.records.find(r=>historyRecord(r)&&matches(r));
+      if(old){
+        $('count').textContent='已找到历史记录 #'+old.id;
+        wrap.querySelector('p').textContent='#'+old.id+' 仅供追溯，不能作为当前依据。';
+        wrap.append(button('查看历史 #'+old.id,()=>locate(old)));
+        if(!old.current)wrap.append(latestLink(old));
+      }
+    }
     if(filtered)wrap.append(button('清空筛选',clearFilters));
     $('rows').append(wrap);
   }
@@ -314,9 +353,9 @@ function render(prefer=null){
     const row=button('',()=>show(r.id,true),'row');
     row.dataset.id=r.id;
     const title=el('span','between');
-    title.append(el('b','ellipsis',r.title),badge(r.status));
+    title.append(el('b','ellipsis',r.title),badge(recordStatus(r)));
     const meta=el('span','meta');
-    meta.append(layerBadge(r.layer),el('span','grow ellipsis',r.scope),el('span','',(!r.current?'历史 ':'')+'v'+r.version),el('span','',r.event_date));
+    meta.append(layerBadge(r.layer),el('span','grow ellipsis',r.scope),el('span','','#'+r.id+' · v'+r.version),el('span','',r.event_date));
     row.append(title,el('span','summary ellipsis',r.body),meta);
     fragment.append(row);
   }
@@ -346,18 +385,27 @@ function show(id,read=false){
   const back=button('返回列表',()=>$('app').classList.remove('reading'),'plain','back');
   back.id='back';
   const tags=el('div','meta');
-  tags.append(layerBadge(r.layer),el('span','',layers[r.layer]),el('span','','·'),el('span','grow',r.scope),badge(r.status));
-  if(!r.current)tags.append(badge('历史版本'));
+  tags.append(layerBadge(r.layer),el('span','',layers[r.layer]),el('span','','·'),el('span','grow',r.scope),badge(recordStatus(r)));
   const meta=el('div','meta');
   meta.append(el('span','','#'+r.id+' · v'+r.version),el('span','','事件日期 '+r.event_date),el('span','','主题 '+r.topic));
   panel.append(back,tags,el('h2','',r.title),meta);
-  if(historyRecord(r))panel.append(el('div','box','本版本仅供追溯，不能作为当前依据。'));
+  if(historyRecord(r)){
+    const warning=el('div','note','本版本仅供追溯，不能作为当前依据。');
+    if(!r.current)warning.append(latestLink(r));
+    else warning.append('本主题已失效，没有现行版本。');
+    panel.append(warning);
+  }
   else{
-    if(['已变化','未找到'].includes(r.source_state))panel.append(el('div','note','来源已变或缺失，暂不采信。请重新核对原文和指纹。')); else if(!formal(r))panel.append(el('div','note','尚未生效。请核对正文与来源后再审阅确认。')); else if(r.layer==='L5')panel.append(el('div','note','这条记录只证明历史事件，当前状态须重新核实。'));
+    if(sourceIssue(r))panel.append(el('div','note','登记状态为“'+r.status+'”，来源已变或缺失，暂不采信。请重新核对原文和指纹。'));
+    else if(!formal(r))panel.append(el('div','note','尚未生效。请核对正文与来源后再审阅确认。'));
+    else if(r.layer==='L5')panel.append(el('div','note','这条记录只证明历史事件，当前状态须重新核实。'));
     else if(r.use)panel.append(el('div',r.needs_review?'note':'meta',r.use));
     const group=el('div','actions');
-    if(!formal(r))group.append(button(r.layer==='L5'?'审阅验证':'审阅确认',()=>edit('confirm',r),'primary','confirm'));
-    group.append(button('更正',()=>edit('revise',r),'','revise'),button('替代',()=>edit('replace',r),'','replace'),button('标记失效',()=>edit('retire',r),'danger','retire'));
+    if(!sourceIssue(r)){
+      if(!formal(r))group.append(button(r.layer==='L5'?'审阅验证':'审阅确认',()=>edit('confirm',r),'primary','confirm'));
+      group.append(button('更正',()=>edit('revise',r),'','revise'),button('替代',()=>edit('replace',r),'','replace'));
+    }
+    group.append(button('标记失效',()=>edit('retire',r),'danger','retire'));
     panel.append(group);
   }
   section('记忆正文','body').append(el('div','prose',r.body));
@@ -365,26 +413,20 @@ function show(id,read=false){
   evidence.firstChild.append(badge(r.source_state||'无文件'));
   evidence.append(el('div','box',r.source||'未提供'));
   if(r.source_path)evidence.append(el('div','path',r.source_path));
-  if(['已变化','未找到'].includes(r.source_state))evidence.append(el('div','note','原始文件'+r.source_state+'，请重新核对证据。'));
+  if(sourceIssue(r))evidence.append(el('div','note','原始文件'+r.source_state+'。请先恢复原文件并刷新，或核实新证据后通过命令行更正。'));
   const relations=data.records.filter(x=>x.id===r.related_id||x.related_id===r.id);
   if(relations.length){
     const related=section('关联记录','source');
     for(const x of relations){
       const line=el('div','flex');
-      line.append(button('#'+x.id,()=>show(x.id,true),'plain'),el('span','grow',x.title),badge(x.status));
+      line.append(button('#'+x.id,()=>locate(x),'plain'),el('span','grow',x.title),badge(recordStatus(x)));
       related.append(line);
+      if(!x.current)related.append(latestLink(x));
     }
   }
   const log=section('版本与操作记录','history');
-  // 以版本引用为准，避免同一主题的大小写差异截断历史。
-  const nextById=new Map(data.records.filter(x=>x.previous_id).map(x=>[x.previous_id,x]));
   const versions=[], seen=new Set();
-  let head=r;
-  while(nextById.has(head.id)&&!seen.has(head.id)){
-    seen.add(head.id);
-    head=nextById.get(head.id);
-  }
-  seen.clear();
+  let head=latestOf(r);
   while(head&&!seen.has(head.id)){
     versions.push(head);
     seen.add(head.id);
@@ -393,8 +435,8 @@ function show(id,read=false){
   for(const v of versions){
     const wrap=el('div','version'+(v.id===id?' active':''));
     const line=el('div','meta');
-    const link=button('v'+v.version+' · #'+v.id,()=>show(v.id,true),'plain');
-    line.append(link,badge(v.status),el('span','',v.id===id?'正在查看':v.current?'最新版本':'历史版本'));
+    const link=button('v'+v.version+' · #'+v.id,()=>locate(v),'plain');
+    line.append(link,badge(recordStatus(v)),el('span','',v.id===id?'正在查看':v.current?'最新版本':'历史版本'));
     wrap.append(line);
     const events=data.actions.filter(a=>a.record_id===v.id);
     if(!events.length)events.push({at:v.created_at,actor:v.actor,reason:v.reason,action:''});
@@ -472,7 +514,15 @@ function edit(op,r=null){
   $('submit').className=op==='retire'?'danger':'primary';
   $('problem').hidden=true;
   $('preview').hidden=!r;
-  if(r)$('preview').textContent='#'+r.id+' · v'+r.version+'　'+r.title+'\n'+r.body+'\n原证据　'+r.source;
+  if(r){
+    $('preview').textContent='#'+r.id+' · v'+r.version+'　'+r.title+'\n'+r.body+'\n原证据　'+r.source;
+    const ref=byId.get(r.related_id);
+    if(ref&&(historyRecord(ref)||ref.needs_review)){
+      const latest=latestOf(ref);
+      const warning='关联记录 #'+ref.id+'（'+recordStatus(ref)+'），最新版 #'+latest.id+'（'+recordStatus(latest)+'）。请单独核对关联依据。';
+      $('preview').prepend(el('div','note',warning));
+    }
+  }
   const editable=op==='add'||editing();
   const shown=editable?['layer','scope','topic','title','body','status','event_date','source','related_id']:op==='confirm'?['source']:[];
   shown.push('actor');
@@ -520,6 +570,7 @@ async function load(prefer=selected,afterWrite=false){
     if(!Array.isArray(next.records)||!next.token)throw Error('返回的记忆数据不完整');
     data=next;
     byId=new Map(data.records.map(r=>[r.id,r]));
+    nextById=new Map(data.records.filter(x=>x.previous_id).map(x=>[x.previous_id,x]));
     $('db').title=data.db;
     $('connection').textContent='本机数据库已连接';
     $('dot').classList.add('on');
@@ -530,7 +581,7 @@ async function load(prefer=selected,afterWrite=false){
     options($('scopes'),scopes);
     if(afterWrite){
       if(!byId.has(prefer))throw Error('未找到刚保存的记录');
-      if(!inView(byId.get(prefer),currentView))currentView='all';
+      if(!inView(byId.get(prefer),currentView))currentView=historyRecord(byId.get(prefer))?'history':'all';
       $('query').value=$('scope').value='';
       $('status').value='';
     }

@@ -1,17 +1,33 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 import threading, sys, os, subprocess
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from memory import Store,ROOT
 from serve import make_server
 
 def run():
-    folder=ROOT/'验收'/'模拟界面'
-    folder.mkdir(exist_ok=True)
+    folder=ROOT/'验收'/'模拟界面'/uuid4().hex
+    folder.mkdir(parents=True)
+    print('本次截图',folder,flush=True)
     with TemporaryDirectory() as t:
         db=Path(t)/'ui-sandbox.db'
-        Store(db).change(dict(op='add',scope='模拟',topic='示例',layer='L2',title='W105 模拟记录',body='仅用于页面复测',actor='模拟人员',source='隔离样本'))
-        with make_server(Store(db,create=False)) as srv:
+        store=Store(db)
+        sample=dict(op='add',scope='模拟',topic='示例',layer='L2',title='W105 模拟记录',body='仅用于页面复测',actor='模拟人员',source='隔离样本')
+        store.change(sample)
+        source=Path(t)/'source.txt'
+        source.write_text('原始证据',encoding='utf-8')
+        store.change(dict(sample,topic='来源变更',title='来源已改的规则',body='正文引用 #1',
+                          status='已确认',source_path=str(source)))
+        source.write_text('修改后证据',encoding='utf-8')
+        store.change(dict(sample,topic='引用变更',title='引用变更来源',related_id=2))
+        rule=dict(sample,topic='修订',title='样本规则',status='已确认')
+        old=store.change(rule)['id']
+        store.change(dict(rule,op='revise',id=old,reason='修订说明',body='修订正文'))
+        store.change(dict(sample,topic='引用旧版',title='引用旧版规则',related_id=old))
+        for i in range(7,11):
+            store.change(dict(sample,topic=f'样本{i}',title=f'样本 {i}',status='文档记载'))
+        with make_server(store) as srv:
             thread=threading.Thread(target=srv.serve_forever,daemon=True)
             thread.start()
             try:

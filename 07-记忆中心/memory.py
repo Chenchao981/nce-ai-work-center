@@ -60,6 +60,10 @@ def check(ok, msg):
 def norm(x):
     return unicodedata.normalize('NFKC', x).strip().casefold()
 
+def visible_scopes(scope):
+    check(isinstance(scope,str) and scope.strip(), '必须指定范围')
+    return (norm(scope),'全局','新洁能')
+
 def field(d, name):
     val = d.get(name)
     check(isinstance(val, str) and val.strip(), '必填字段为空：' + name)
@@ -191,19 +195,42 @@ class Store:
                     backup=datetime.fromtimestamp(p.stat().st_mtime,CN).isoformat(timespec='seconds') if p else '')
 
     def search(self,query,scope,history=False):
-        check(isinstance(scope,str) and scope.strip(), '必须指定范围')
-        tokens=norm(query).split()
+        scopes=visible_scopes(scope)
+        ids,words=[],[]
+        for token in norm(query).split():
+            if re.fullmatch(r'#[0-9]+',token):
+                ids.append(token[1:])
+            else:
+                words.append(token)
         cache={}
         result=[]
         with connection(self.path,True) as con:
             con.create_function('scope_key',1,norm)
             table='timeline' if history else 'active'
             for row in con.execute('SELECT * FROM '+table+' WHERE scope_key(scope) IN (?,?,?) ORDER BY id DESC',
-                                   (norm(scope),'全局','新洁能')):
+                                   scopes):
+                if any(key!=str(row['id']) for key in ids):
+                    continue
                 s=norm(' '.join(row[k] for k in ('title','topic','scope','body','source','event_date','status','layer')))
-                if all(t in s for t in tokens):
+                if all(t in s for t in words):
                     result.append(public(row,cache))
         return result
+
+    def trace(self,record_id,scope):
+        scopes=visible_scopes(scope)
+        with connection(self.path,True) as con:
+            con.create_function('scope_key',1,norm)
+            rows=con.execute("""SELECT * FROM timeline
+                WHERE identity=(SELECT identity FROM records WHERE id=? AND scope_key(scope) IN (?,?,?))
+                  AND scope_key(scope) IN (?,?,?)
+                ORDER BY version DESC""",(as_id(record_id),*scopes,*scopes)).fetchall()
+        check(rows,'记录不存在或超出范围')
+        cache={}
+        versions=[public(row,cache) for row in rows]
+        latest=versions[0]
+        return dict(requested_id=record_id,latest_id=latest['id'],
+                    active_id=None if latest['status']=='已失效' else latest['id'],
+                    versions=versions)
 
     def change(self,d):
         check(isinstance(d,dict),'输入须为 JSON 对象')
@@ -242,7 +269,7 @@ class Store:
             check(isinstance(layer,str) and layer in LAYERS,'层级应为 L1 到 L6')
             status=d.get('status','待核实')
             check(status in STATUSES and (layer!='L5' or status in ('待核实','已验证')), '状态不适合所选层级')
-            day=d.get('event_date',now().date().isoformat())
+            day=d.get('event_date',old['event_date'] if old and layer=='L5' else now().date().isoformat())
             check(isinstance(day,str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}',day),'请填写有效日期')
             check(date.fromisoformat(day)<=now().date(),'未来的事项不能提前生效')
             identity=json.dumps([layer,norm(item['scope']),norm(item['topic'])],ensure_ascii=False)
@@ -290,6 +317,9 @@ def main():
     s.add_argument('--history',action='store_true')
     s.add_argument('--layer',choices=LAYERS)
     s.add_argument('--limit',type=int,default=20)
+    t=sub.add_parser('trace',help='按任一记录号追溯同主题的完整版本链')
+    t.add_argument('id',type=int)
+    t.add_argument('--scope',required=True)
     sub.add_parser('backup')
     sub.add_parser('check')
     sub.add_parser('pending')
@@ -306,6 +336,8 @@ def main():
         check(args.output.resolve()!=DB.resolve() and args.output.suffix=='.db','恢复目标须为新的 .db 文件')
         return dict(path=str(copy_verified(args.snapshot,args.output)),**integrity(args.output))
     store=Store(create=False)
+    if args.cmd=='trace':
+        return store.trace(args.id,args.scope)
     if args.cmd=='write':
         raw=args.file.read_text(encoding='utf-8-sig') if args.file else sys.stdin.buffer.read().decode('utf-8-sig')
         return store.change(json.loads(raw))

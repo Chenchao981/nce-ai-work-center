@@ -168,6 +168,73 @@ class MemoryAcceptance(unittest.TestCase):
         self.check_search("合成片号", [])
         self.check_search("合成片号", chain, history=True)
 
+    def test_exact_number_and_scope(self):
+        first = self.change(self.sample())
+        for i in range(9):
+            self.change(self.sample(topic=f"引用{i}", body=f"正文引用 #{first}"))
+        self.check_search("#1", [first])
+        self.check_search("＃１ 合成片号", [first])
+        self.check_search("#1 引用", [])
+        self.check_search("#1 #10", [])
+        self.check_search("#1", [], scope="其他项目", history=True)
+        new = self.change(self.action("confirm", first))
+        self.check_search("#1", [])
+        self.check_search("#1", [first], history=True)
+        self.check_search(f"#{new}", [new])
+
+    def test_trace_scope_and_replacement(self):
+        old = self.change(self.sample(status="已确认"))
+        new = self.change(self.sample(op="revise", id=old, scope="datastudio",
+                                      reason="修正样本", status="已确认", body="更正后"))
+        self.change(self.sample(topic="仅关联", related_id=old))
+        self.change(self.sample(layer="L4"))
+        other = self.change(self.sample(scope="其他项目"))
+        for scope in ["新洁能", "全局"]:
+            shared = self.change(self.sample(scope=scope))
+            self.assertEqual(self.store.trace(shared, "DataStudio")["latest_id"], shared)
+        for key in [old, new]:
+            trace = self.store.trace(key, "DataStudio")
+            self.assertEqual(trace["requested_id"], key)
+            self.assertEqual(trace["latest_id"], new)
+            self.assertEqual(trace["active_id"], new)
+            self.assertEqual([v["id"] for v in trace["versions"]], [new, old])
+            self.assertEqual(trace["versions"][1]["use"], "仅历史")
+            self.assertEqual(trace["versions"][0]["reason"], "修正样本")
+        for key in [other, 999]:
+            with self.assertRaisesRegex(ValueError, "^记录不存在或超出范围$"):
+                self.store.trace(key, "DataStudio")
+        retired = self.change(self.action("retire", new))
+        trace = self.store.trace(old, "DataStudio")
+        self.assertEqual(trace["latest_id"], retired)
+        self.assertIsNone(trace["active_id"])
+        self.assertTrue(all(r["use"] == "仅历史" for r in trace["versions"]))
+
+    def test_trace_source_drift(self):
+        source = self.root / "sample.txt"
+        source.write_text("原文", encoding="utf-8")
+        old = self.change(self.sample(status="已确认"))
+        new = self.change(self.sample(op="revise", id=old, reason="增加证据",
+                                      status="已确认", source_path=str(source)))
+        source.write_text("已改", encoding="utf-8")
+        for state in ["已变化", "未找到"]:
+            trace = self.store.trace(old, "DataStudio")
+            self.assertEqual(trace["active_id"], new)
+            latest, previous = trace["versions"]
+            self.assertEqual(latest["source_state"], state)
+            self.assertEqual(latest["use"], "待复核，不作定论")
+            self.assertEqual(previous["use"], "仅历史")
+            source.unlink(missing_ok=True)
+
+    def test_event_revision_preserves_date(self):
+        item = self.sample(layer="L5", event_date="2020-01-02", status="已验证")
+        old = self.change(item)
+        del item["event_date"]
+        new = self.change(dict(item, op="revise", id=old, reason="更正正文", body="正文二"))
+        self.assertEqual(self.records()[new]["event_date"], "2020-01-02")
+        corrected = self.change(dict(item, op="revise", id=new, reason="更正日期",
+                                     event_date="2020-01-03"))
+        self.assertEqual(self.records()[corrected]["event_date"], "2020-01-03")
+
     def test_backup_is_independent_and_complete(self):
         initial = self.change(self.sample())
         confirmed = self.change(self.action("confirm", initial))
