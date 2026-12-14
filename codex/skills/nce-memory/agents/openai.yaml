@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 记忆管理"
+  short_description: "按范围查找已确认结论、事实证据和历史版本，管理记忆与复核事项"
+  default_prompt: "使用 $nce-memory 查找本项目已确认的规则，列出依据与待核实项。"

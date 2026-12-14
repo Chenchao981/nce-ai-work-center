@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 经营管理分析"
+  short_description: "核对经营数据，量化毛利、库存和项目方案的业务影响并列明证据"
+  default_prompt: "使用 $nce-decision 分析毛利变化并区分可证明原因及待查差额。"

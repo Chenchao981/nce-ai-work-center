@@ -1,0 +1,1 @@
+[{"id":"正常","qty":{"opening":100,"increase":20,"decrease":60,"closing":60},"amt":{"opening":500,"increase":110,"decrease":305,"closing":305}},{"id":"待查","qty":{"opening":100,"increase":20,"decrease":120,"closing":0},"amt":{"opening":500,"increase":110,"decrease":609,"closing":1}}]

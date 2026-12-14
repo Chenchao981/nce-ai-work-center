@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 主助手自动调度"
+  short_description: "理解自然语言需求，自动协调业务、技术、验收和经营专家并统一交付"
+  default_prompt: "使用 $nce-team 分析这次业务问题，核实关键证据并给出综合建议。"

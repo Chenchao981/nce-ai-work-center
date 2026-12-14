@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 成本核算追溯"
+  short_description: "追溯新洁能成本口径、仓库取价、加工费与月末结转依据"
+  default_prompt: "使用 $nce-cost 核对 W105 加工费的来源和回退条件。"

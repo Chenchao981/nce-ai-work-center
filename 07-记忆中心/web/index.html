@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>记忆中心 · 新洁能</title>
+<style>
+:root{--ink:#172d3d;--muted:#5f7180;--line:#dce4e9;--soft:#f3f6f8;--green:#076b60;--tint:#e4f4ef;--danger:#aa3c31}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f6f8fa;color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+input,select,textarea,button{border:1px solid #d5dfe4;background:#fff;border-radius:8px;padding:8px 12px;min-height:40px;max-width:100%;min-width:0}
+input,select,textarea{width:100%}
+input::placeholder,textarea::placeholder{color:#788792}
+textarea{resize:vertical;display:block}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:500;white-space:nowrap;transition:background .12s}
+button:hover{background:#f0f6f6;border-color:#aac7c2}
+button:disabled{opacity:.55;cursor:default}
+:disabled{background:#f2f5f7;color:#657584}
+:focus-visible{outline:3px solid #55aa9c;outline-offset:1px}
+svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+.primary{background:var(--green);color:white;border-color:var(--green);font-weight:600}
+.primary:hover{background:#07554e}
+.danger{color:var(--danger)}
+.danger:hover{background:#fff3ef;border-color:#e7c4ba}
+.muted,small{color:var(--muted)}
+small{font-size:12px}
+.flex,.between,.meta,.actions{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.meta,.actions{flex-wrap:wrap;gap:8px}
+.meta{font-size:13px;color:var(--muted)}
+.grow{flex:1;min-width:0}
+.ellipsis{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#app{display:grid;grid-template-columns:220px minmax(0,1fr);height:100vh;height:100dvh}
+aside{background:white;border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:auto;padding:24px 15px 16px;gap:26px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 9px}
+.brand svg{width:35px;height:35px;stroke:none}
+.brand strong{display:block;font-size:18px;letter-spacing:1px}
+.brand small{display:block;font-weight:600;letter-spacing:3px;font-size:11px;color:var(--green)}
+.navtitle{margin:19px 12px 9px;border-top:1px solid var(--line);padding-top:18px;font-size:12px;color:var(--muted);letter-spacing:1px}
+nav button{border:0;display:flex;width:100%;justify-content:flex-start;gap:11px;font-weight:500;padding:10px 12px;margin-bottom:3px;color:#455b69}
+nav button[aria-pressed=true]{background:var(--tint);color:var(--green);font-weight:650}
+nav button small{margin-left:auto;font-variant-numeric:tabular-nums;color:inherit}
+.layer{display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:650;padding:1px 5px;letter-spacing:.3px;border-radius:5px;background:#ebeff3;color:#475d72;flex:none}
+.layer.L1{background:#e6f3f4;color:#256876}
+.layer.L2{background:#e7effd;color:#2c5b9c}
+.layer.L3{background:#efeafa;color:#6d4da5}
+.layer.L4{background:#faeedc;color:#915b16}
+.layer.L5{background:#fae9e7;color:#944d46}
+.layer.L6{background:#e2f3e7;color:#306b4a}
+.storage{margin-top:auto;display:grid;gap:8px;padding:16px 6px 2px;border-top:1px solid var(--line)}
+.storage strong{font-size:13px}
+.dot{display:inline-block;width:7px;height:7px;background:#9ca6ae;border-radius:50%}
+.dot.on{background:#12936d;box-shadow:0 0 0 3px #e2f5ee}
+main{display:flex;flex-direction:column;min-height:0;min-width:0;padding:24px clamp(18px,2vw,36px);gap:18px;max-width:1780px;width:100%;margin:auto;height:100%}
+h1{font-size:25px;letter-spacing:.3px}
+header .muted{font-size:13px}
+header .actions{flex:none}
+.filters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,22%) minmax(128px,17%);gap:10px}
+.search{position:relative}
+.search svg{position:absolute;top:12px;left:13px;color:var(--muted)}
+.search input{padding-left:41px}
+.workspace{display:grid;grid-template-columns:minmax(365px,44fr) minmax(420px,56fr);gap:16px;min-height:0;flex:1}
+.panel{min-width:0;min-height:0;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 3px #34445405;overflow:hidden}
+.catalog{display:flex;flex-direction:column}
+.listbar{padding:10px 18px;font-size:13px;border-bottom:1px solid var(--line);min-height:49px}
+.listbar strong{font-weight:600}
+.plain{min-height:28px;border:0;padding:2px 5px;color:var(--green);background:transparent}
+#rows,#detail{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c9d4db transparent}
+#rows{flex:1}
+.row{display:block;width:100%;min-height:0;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e6ebee;padding:16px 18px;white-space:normal;font-weight:400}
+.row:hover{background:#f6faf9}
+.row:focus-visible{outline-offset:-3px}
+.row[aria-pressed=true]{background:#edf8f5;box-shadow:inset 3px 0 var(--green)}
+.row b{font-size:15px;font-weight:600}
+.row .meta{font-size:12px;gap:6px;flex-wrap:nowrap}
+.summary{display:block;color:#526674;margin:6px 0 10px;font-size:13px}
+.status{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:5px;background:#edf1f4;color:#556773;font-size:12px;white-space:nowrap;font-weight:500;flex:none}
+.good{color:#086451;background:#dff4ea}
+.warn{color:#8c5509;background:#fff1d4}
+.info{color:#315d95;background:#e8f1fd}
+.bad{color:#9f382d;background:#fbe7e2}
+#detail{padding:22px clamp(18px,2vw,32px)}
+h2{font-size:21px;line-height:1.45;margin:13px 0 9px}
+h3{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+h3 svg{color:var(--green);width:17px}
+#detail section{border-top:1px solid #e5ebee;padding:18px 0 0;margin-top:19px}
+#detail .actions{margin-top:16px}
+#detail .actions button{min-height:36px;padding:6px 10px;font-size:13px}
+#detail .actions svg{width:16px}
+.prose,.box,.note,.error{white-space:pre-wrap;line-height:1.85}
+.prose{font-size:15px}
+.box,.note,.error{border-radius:8px;background:var(--soft);padding:11px 14px;font-size:13px;color:#3d5564}
+.note{margin-top:12px;background:#fff7e6;color:#87500a}
+.error{background:#fff0ec;color:var(--danger)}
+.path{font:12px/1.65 Consolas,monospace;white-space:pre-wrap;color:var(--muted);padding-top:7px}
+.version{border-left:2px solid var(--line);padding:0 0 14px 14px;margin-left:5px;position:relative;font-size:13px}
+.version:before{content:"";position:absolute;width:8px;height:8px;left:-5px;top:10px;background:#aabac4;border-radius:50%}
+.version.active:before{background:var(--green)}
+.version:last-child{padding-bottom:0}
+.version button{padding-left:0}
+.empty{padding:52px 14px;text-align:center;color:var(--muted);display:grid;gap:12px;justify-items:center}
+.empty svg{width:32px;height:32px;color:#82a09f}
+#mobile,#back{display:none}
+dialog{width:min(640px,94vw);max-height:93vh;max-height:93dvh;overflow:auto;padding:0;border:none;border-radius:16px;color:inherit;box-shadow:0 12px 70px #1a2e3b33}
+dialog::backdrop{background:#15314359}
+.formtop,.formbottom{padding:15px 24px;position:sticky;background:#fff;z-index:2}
+.formtop{top:0;border-bottom:1px solid var(--line)}
+.formtop h2{margin:0;font-size:19px}
+.formbottom{bottom:0;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+.formbody{padding:18px 24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.wide{grid-column:1/-1}
+label{display:block;font-weight:600;font-size:13px}
+label input,label select,label textarea{display:block;font-weight:400;margin-top:5px;font-size:14px}
+.formbody .note{margin:0}
+#preview{max-height:150px;overflow:auto}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#143f39;color:white;padding:11px 18px;border-radius:9px;max-width:90vw;z-index:10;box-shadow:0 3px 18px #17333f21}
+@media(max-height:780px){main{padding-block:16px;gap:13px}aside{gap:15px;padding-top:16px}nav button{padding-block:7px;min-height:36px}.navtitle{margin-block:12px 6px;padding-top:12px}}
+@media(max-width:1120px){#app{grid-template-columns:175px minmax(0,1fr)}aside{padding-inline:9px}nav button{padding-inline:8px;gap:7px}.workspace{grid-template-columns:minmax(310px,43fr) minmax(380px,57fr);gap:12px}main{padding-inline:14px}.row{padding-inline:13px}}
+@media(max-width:930px){#app{grid-template-columns:196px minmax(0,1fr)}.workspace{display:block;overflow:hidden}.panel{height:100%}#detail{display:none}.reading #detail{display:block}.reading .catalog{display:none}#back{display:inline-flex;margin:0 0 14px}.filters{grid-template-columns:1fr 1fr}.search{grid-column:1/-1}header .muted{max-width:295px}.reading .filters{display:none}}
+@media(max-width:720px){#app{display:block}aside{display:none}main{padding:12px;gap:10px}#mobile{display:flex;gap:8px;align-items:center}#mobile small{white-space:nowrap;color:var(--green);font-weight:600}#mobile select{flex:1}h1{font-size:21px}header .muted{font-size:12px}header button{padding:7px 10px}header .actions{gap:6px}.filters{gap:8px}#detail{padding:15px}.formbody{padding:14px;gap:12px}.formtop,.formbottom{padding:12px 14px}.formbody>*{grid-column:1/-1}.reading header{display:none}.listbar{padding-inline:13px}.brand{padding:0}.row b{font-size:14px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#076b60"/><path d="m6 20 12 6 12-6v4l-12 6-12-6z" fill="#8ed7c2"/><path d="m6 14 12 6 12-6v4l-12 6-12-6z" fill="#c7f1de"/><path d="m6 12 12-6 12 6-12 6z" fill="#fff"/></svg>
+      <div><small>新洁能</small><strong>记忆中心</strong></div>
+    </div>
+    <nav id="nav" aria-label="记忆视图"></nav>
+    <div class="storage">
+      <strong class="flex" id="db"><span id="dot" class="dot"></span><span id="connection">正在连接本机</span></strong>
+      <small id="latest"></small>
+      <button id="backup" disabled data-icon="database">备份到本机</button>
+    </div>
+  </aside>
+  <main>
+    <div id="mobile"><small>新洁能 / 记忆中心</small><select id="view" aria-label="切换视图"></select><button id="mobileBackup" disabled data-icon="database" aria-label="备份到本机"></button></div>
+    <header class="between">
+      <div><h1 id="heading">全部记忆</h1><p class="muted">仅保存在本机，未确认或未验证的内容不生效。</p></div>
+      <div class="actions"><button id="refresh" aria-label="刷新" title="刷新" data-icon="refresh"></button><button id="add" disabled class="primary" data-icon="plus">新增记忆</button></div>
+    </header>
+    <div id="failure" class="error" role="alert" hidden></div>
+    <div class="filters">
+      <div class="search" data-icon="search"><input id="query" type="search" placeholder="搜索标题、正文、主题或证据" aria-label="搜索记忆" autocomplete="off"></div>
+      <select id="scope" aria-label="项目或范围"><option value="">全部项目与范围</option></select>
+      <select id="status" aria-label="状态"><option value="">全部状态</option></select>
+    </div>
+    <div class="workspace">
+      <section class="panel catalog" aria-label="记忆列表">
+        <div class="between listbar"><strong id="count" aria-live="polite">加载中…</strong><button id="clear" class="plain" hidden>清空筛选</button><span id="sort" class="muted">最近记录优先</span></div>
+        <div id="rows"></div>
+      </section>
+      <article id="detail" class="panel" aria-label="记忆详情" tabindex="-1"></article>
+    </div>
+  </main>
+</div>
+<dialog id="editor" aria-labelledby="caption">
+  <form id="change" autocomplete="off">
+    <div class="formtop between"><h2 id="caption"></h2><button type="button" id="close" class="plain" aria-label="关闭" data-icon="close"></button></div>
+    <div class="formbody">
+      <div class="wide box" id="preview"></div>
+      <label>层级<select name="layer" required></select></label>
+      <label>项目或范围<input name="scope" maxlength="64" list="scopes" required placeholder="如 DataStudio"></label>
+      <label class="wide">主题标识<input name="topic" maxlength="120" required placeholder="同一层级和范围内唯一，如 w105-price"></label>
+      <label class="wide">标题<input name="title" maxlength="150" required></label>
+      <label class="wide">正文<textarea name="body" rows="4" maxlength="5000" required></textarea></label>
+      <label>状态<select name="status" required></select></label>
+      <label>事件日期<input name="event_date" type="date" required></label>
+      <div id="hint" class="wide note"></div>
+      <label class="wide">来源与证据<textarea name="source" rows="2" maxlength="600" required placeholder="填写可复核的依据、文档位置或核对结果"></textarea></label>
+      <label class="wide">操作理由<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
+      <label>操作人<input name="actor" maxlength="80" required placeholder="填写姓名或工号"></label>
+      <label>关联记录编号（可选）<input name="related_id" type="number" min="1" step="1" placeholder="填写数字编号"></label>
+      <div class="wide error" id="problem" role="alert" hidden></div>
+    </div>
+    <div class="formbottom"><button type="button" id="cancel">取消</button><button class="primary" id="submit" type="submit">保存</button></div>
+  </form>
+</dialog>
+<datalist id="scopes"></datalist>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const layers = {L1:'全局偏好',L2:'企业知识',L3:'项目记忆',L4:'决策规则',L5:'历史事实',L6:'经验技能'};
+const views = {all:'全部记忆',review:'待核实',history:'历史版本',...layers};
+const statuses = ['待核实','已确认','已验证','文档记载','合理推断','已失效'];
+const colors = {'已确认':'good','已验证':'good','待核实':'warn','文档记载':'info','合理推断':'warn','一致':'good','已变化':'bad','未找到':'bad'};
+const symbols = {
+  all:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  review:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+  history:'M3 4v6h6 M3 10a9 9 0 1 1 1.8 7 M12 7v5l3 2',
+  database:'M3 6c0-5 18-5 18 0s-18 5-18 0v12c0 5 18 5 18 0V6 M3 12c0 5 18 5 18 0',
+  refresh:'M21 4v6h-6 M21 10a9 9 0 0 0-16-4 M3 20v-6h6 M3 14a9 9 0 0 0 16 4',
+  plus:'M5 12h14M12 5v14',close:'M6 6l12 12M18 6 6 18',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
+  confirm:'M4 12l5 5L20 6',revise:'M4 20l4-1L21 6l-3-3L5 16z M15 6l3 3',
+  replace:'M3 7h17l-4-4 M21 17H4l4 4',
+  retire:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M6 6l12 12',
+  body:'M5 3h10l4 4v14H5z M9 12h6 M9 16h6 M14 3v5h5',
+  source:'M9 15l6-6 M14 13l-4 4a4 4 0 0 1-6-6l4-4 M10 11l4-4a4 4 0 0 1 6 6l-4 4',
+  back:'M20 12H4M11 5l-7 7 7 7'
+};
+function el(tag,cls='',text=''){
+  const node=document.createElement(tag);
+  node.className=cls;
+  node.textContent=text;
+  return node;
+}
+function icon(name){
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',symbols[name]);
+  svg.append(path);
+  return svg;
+}
+function button(txt,click,cls='',sym=''){
+  const b=el('button',cls,txt);
+  b.type='button';
+  if(sym)b.prepend(icon(sym));
+  b.onclick=click;
+  return b;
+}
+function badge(txt){return el('span','status '+(colors[txt]||''),txt)}
+function layerBadge(key){return el('span','layer '+key,key)}
+function dateText(v){return String(v||'').replace('T',' ').slice(0,16)}
+function today(){
+  const d=new Date();
+  return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+function options(select,pairs,chosen){
+  select.replaceChildren(...pairs.map(([k,v])=>new Option(v,k)));
+  if(pairs.some(([k])=>k===chosen))select.value=chosen;
+}
+let toastTimer;
+function toast(text){
+  clearTimeout(toastTimer);
+  $('toast').textContent=text;
+  $('toast').hidden=false;
+  toastTimer=setTimeout(()=>$('toast').hidden=true,3800);
+}
+const formal=r=>['已确认','已验证'].includes(r.status);
+const historyRecord=r=>!r.current||r.status==='已失效';
+let data={records:[],actions:[]}, byId=new Map(), currentView='all', selected=null, busy=false;
+let visible=[];
+document.querySelectorAll('[data-icon]').forEach(n=>n.prepend(icon(n.dataset.icon)));
+options($('status'),[['','全部状态'],...statuses.map(s=>[s,s])]);
+function inView(r,key){
+  if(key==='history')return historyRecord(r);
+  return r.current&&(key==='all'||(key==='review'?(r.status!=='已失效' && (r.needs_review || r.status==='待核实')):r.layer===key));
+}
+function navigation(){
+  $('nav').replaceChildren();
+  const mobile=[];
+  for(const [key,label] of Object.entries(views)){
+    if(key==='L1')$('nav').append(el('div','navtitle','记忆层级'));
+    const b=button(label,()=>switchView(key));
+    const n=data.records.filter(r=>inView(r,key)).length;
+    b.prepend(layers[key]?layerBadge(key):icon(key));
+    b.append(el('small','',n));
+    b.setAttribute('aria-pressed',key===currentView);
+    $('nav').append(b);
+    mobile.push([key,label+' ('+n+')']);
+  }
+  options($('view'),mobile,currentView);
+  $('heading').textContent=views[currentView];
+  $('status').disabled=currentView==='review';
+}
+function switchView(key){
+  currentView=key;
+  navigation();
+  clearFilters();
+}
+function clearFilters(){
+  $('scope').value=$('query').value='';
+  $('status').value='';
+  render();
+}
+function empty(message,sym){
+  const wrap=el('div','empty');
+  wrap.append(icon(sym),el('p','',message));
+  return wrap;
+}
+function render(prefer=null){
+  $('app').classList.remove('reading');
+  const scope=$('scope').value, status=$('status').value;
+  const terms=$('query').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list=data.records.filter(r=>inView(r,currentView));
+  visible=list.filter(r=>{
+    if((scope&&r.scope!==scope)||(status&&r.status!==status))return false;
+    const text=[r.title,r.body,r.topic,r.scope,r.source,r.source_path,r.actor,r.reason,'#'+r.id].join(' ').toLowerCase();
+    return terms.every(q=>text.includes(q));
+  });
+  const filtered=Boolean(terms.length||scope||(status&&currentView!=='review'));
+  $('clear').hidden=!filtered;
+  $('sort').hidden=filtered;
+  $('count').textContent=filtered?'找到 '+visible.length+' 条 / 共 '+list.length+' 条':'共 '+list.length+' 条';
+  $('rows').replaceChildren();
+  $('rows').scrollTop=0;
+  if(!visible.length){
+    const wrap=empty(filtered?'没有匹配的记忆':'此视图暂无记录','search');
+    if(filtered)wrap.append(button('清空筛选',clearFilters));
+    $('rows').append(wrap);
+  }
+  const fragment=document.createDocumentFragment();
+  for(const r of visible){
+    const row=button('',()=>show(r.id,true),'row');
+    row.dataset.id=r.id;
+    const title=el('span','between');
+    title.append(el('b','ellipsis',r.title),badge(r.status));
+    const meta=el('span','meta');
+    meta.append(layerBadge(r.layer),el('span','grow ellipsis',r.scope),el('span','',(!r.current?'历史 ':'')+'v'+r.version),el('span','',r.event_date));
+    row.append(title,el('span','summary ellipsis',r.body),meta);
+    fragment.append(row);
+  }
+  $('rows').append(fragment);
+  show((visible.find(r=>r.id===prefer)||visible[0])?.id);
+  const row=$('rows').querySelector('[aria-pressed=true]');
+  if(row&&prefer)row.scrollIntoView({block:'nearest'});
+}
+function section(title,sym){
+  const s=el('section'), h=el('h3','',title);
+  h.prepend(icon(sym));
+  s.append(h);
+  $('detail').append(s);
+  return s;
+}
+function show(id,read=false){
+  const r=byId.get(id), panel=$('detail');
+  selected=r?.id;
+  for(const row of $('rows').querySelectorAll('.row'))row.setAttribute('aria-pressed',row.dataset.id===String(id));
+  panel.replaceChildren();
+  panel.scrollTop=0;
+  if(!r){panel.append(empty('选择记忆后可查看详情和证据','body'));return}
+  if(read){
+    $('app').classList.add('reading');
+    if(window.matchMedia('(max-width:930px)').matches)panel.focus({preventScroll:true});
+  }
+  const back=button('返回列表',()=>$('app').classList.remove('reading'),'plain','back');
+  back.id='back';
+  const tags=el('div','meta');
+  tags.append(layerBadge(r.layer),el('span','',layers[r.layer]),el('span','','·'),el('span','grow',r.scope),badge(r.status));
+  if(!r.current)tags.append(badge('历史版本'));
+  const meta=el('div','meta');
+  meta.append(el('span','','#'+r.id+' · v'+r.version),el('span','','事件日期 '+r.event_date),el('span','','主题 '+r.topic));
+  panel.append(back,tags,el('h2','',r.title),meta);
+  if(historyRecord(r))panel.append(el('div','box','本版本仅供追溯，不能作为当前依据。'));
+  else{
+    if(['已变化','未找到'].includes(r.source_state))panel.append(el('div','note','来源已变或缺失，暂不采信。请重新核对原文和指纹。')); else if(!formal(r))panel.append(el('div','note','尚未生效。请核对正文与来源后再审阅确认。')); else if(r.layer==='L5')panel.append(el('div','note','这条记录只证明历史事件，当前状态须重新核实。'));
+    else if(r.use)panel.append(el('div',r.needs_review?'note':'meta',r.use));
+    const group=el('div','actions');
+    if(!formal(r))group.append(button(r.layer==='L5'?'审阅验证':'审阅确认',()=>edit('confirm',r),'primary','confirm'));
+    group.append(button('更正',()=>edit('revise',r),'','revise'),button('替代',()=>edit('replace',r),'','replace'),button('标记失效',()=>edit('retire',r),'danger','retire'));
+    panel.append(group);
+  }
+  section('记忆正文','body').append(el('div','prose',r.body));
+  const evidence=section('来源与证据','source');
+  evidence.firstChild.append(badge(r.source_state||'无文件'));
+  evidence.append(el('div','box',r.source||'未提供'));
+  if(r.source_path)evidence.append(el('div','path',r.source_path));
+  if(['已变化','未找到'].includes(r.source_state))evidence.append(el('div','note','原始文件'+r.source_state+'，请重新核对证据。'));
+  const relations=data.records.filter(x=>x.id===r.related_id||x.related_id===r.id);
+  if(relations.length){
+    const related=section('关联记录','source');
+    for(const x of relations){
+      const line=el('div','flex');
+      line.append(button('#'+x.id,()=>show(x.id,true),'plain'),el('span','grow',x.title),badge(x.status));
+      related.append(line);
+    }
+  }
+  const log=section('版本与操作记录','history');
+  // 以版本引用为准，避免同一主题的大小写差异截断历史。
+  const nextById=new Map(data.records.filter(x=>x.previous_id).map(x=>[x.previous_id,x]));
+  const versions=[], seen=new Set();
+  let head=r;
+  while(nextById.has(head.id)&&!seen.has(head.id)){
+    seen.add(head.id);
+    head=nextById.get(head.id);
+  }
+  seen.clear();
+  while(head&&!seen.has(head.id)){
+    versions.push(head);
+    seen.add(head.id);
+    head=byId.get(head.previous_id);
+  }
+  for(const v of versions){
+    const wrap=el('div','version'+(v.id===id?' active':''));
+    const line=el('div','meta');
+    const link=button('v'+v.version+' · #'+v.id,()=>show(v.id,true),'plain');
+    line.append(link,badge(v.status),el('span','',v.id===id?'正在查看':v.current?'最新版本':'历史版本'));
+    wrap.append(line);
+    const events=data.actions.filter(a=>a.record_id===v.id);
+    if(!events.length)events.push({at:v.created_at,actor:v.actor,reason:v.reason,action:''});
+    for(const a of events){
+      const action=({add:'新增',confirm:'审阅',revise:'修订',retire:'失效'})[a.action]||a.action;
+      wrap.append(el('p','muted',[dateText(a.at),a.actor,action].filter(Boolean).join(' · ')));
+      if(a.reason||v.reason)wrap.append(el('p','',a.reason||v.reason));
+    }
+    log.append(wrap);
+  }
+}
+const form=$('change'),fields=form.elements;
+options(fields.layer,Object.entries(layers).map(([k,v])=>[k,k+' '+v]));
+let mode,original,draftTopic='';
+function editing(){
+  return mode==='revise'||mode==='replace';
+}
+function independentDraft(){
+  return editing()&&formal(original)&&fields.status.value==='待核实';
+}
+function updateStatus(){
+  const layer=fields.layer.value;
+  let allowed=layer==='L5'?['待核实','已验证']:statuses.slice(0,-1);
+  if(editing()&&formal(original)){
+    allowed=allowed.filter(s=>s==='待核实'||s==='已确认'||s==='已验证');
+    if(original.status==='已确认'&&['L1','L3','L4'].includes(layer))allowed=allowed.filter(s=>s!=='已验证');
+  }
+  options(fields.status,allowed.map(s=>[s,s]));
+  if(mode==='add'){
+    if(layer==='L1')fields.scope.value='全局';
+    else if(!fields.scope.value||fields.scope.value==='全局')fields.scope.value=layer==='L2'?'新洁能':'';
+    fields.scope.disabled=layer==='L1';
+  }
+  updateHint();
+}
+function updateHint(){
+  const isDraft=independentDraft();
+  if(editing()){
+    if(!fields.topic.disabled)draftTopic=fields.topic.value;
+    fields.topic.disabled=!isDraft;
+    fields.related_id.disabled=true;
+    fields.topic.value=isDraft?draftTopic:original.topic;
+    fields.related_id.value=isDraft?original.id:original.related_id||'';
+  }
+  let hint='待核实、文档记载和合理推断仅供参考。请勿填写密码或密钥。',submit='保存记忆';
+  const act=mode==='replace'?'替代':'更正';
+  if(mode==='retire'){
+    hint='失效后不再使用，仍可在历史版本中追溯。';
+    submit='确认失效';
+  }else if(mode==='confirm'){
+    hint='请核对内容并重新填写证据与理由。审阅后将生成新版本，保留原记录。';
+    submit=original.layer==='L5'?'确认已验证':'确认通过';
+  }else if(isDraft){
+    hint='保留待核实状态时，请填写新的主题标识。新记录将关联原版本。若要直接'+act+'，请先核对证据，再选择正式状态。';
+    submit='另存待核实';
+  }else if(editing()){
+    hint='将'+act+'同一主题的当前版本，原版本会保留在历史中。';
+    submit='确认'+act;
+  }else if(['已确认','已验证'].includes(fields.status.value)){
+    hint='你选择了“'+fields.status.value+'”，请先核对证据。';
+    submit='登记为'+fields.status.value;
+  }else if(fields.layer.value==='L5')hint='历史事实须经验证，不能据此推定当前状态。';
+  $('hint').textContent=hint;
+  $('submit').textContent=submit;
+}
+function edit(op,r=null){
+  if(busy||!data.token)return;
+  mode=op;
+  original=r;
+  draftTopic='';
+  form.reset();
+  fields.reason.maxLength=editing()?497:500;
+  const titles={add:'新增记忆',confirm:r?.layer==='L5'?'审阅验证':'审阅确认',revise:'更正记忆',replace:'替代记忆',retire:'标记失效'};
+  $('caption').textContent=titles[op];
+  $('submit').className=op==='retire'?'danger':'primary';
+  $('problem').hidden=true;
+  $('preview').hidden=!r;
+  if(r)$('preview').textContent='#'+r.id+' · v'+r.version+'　'+r.title+'\n'+r.body+'\n原证据　'+r.source;
+  const editable=op==='add'||editing();
+  const shown=editable?['layer','scope','topic','title','body','status','event_date','source','related_id']:op==='confirm'?['source']:[];
+  shown.push('actor');
+  if(r)shown.push('reason');
+  for(const fld of form.querySelectorAll('[name]')){
+    const lock=editing()&&['layer','scope','topic','related_id'].includes(fld.name);
+    fld.disabled=!shown.includes(fld.name)||lock;
+    fld.closest('label').hidden=!shown.includes(fld.name);
+    fld.value=editing()?(r[fld.name]??''):'';
+    fld.setCustomValidity('');
+  }
+  fields.actor.value=fields.reason.value='';
+  fields.layer.value=r?.layer||(layers[currentView]?currentView:'L3');
+  if(!r)fields.scope.value=$('scope').value;
+  fields.event_date.max=today();
+  fields.event_date.value=op==='revise'?r.event_date:today();
+  if(op==='replace')fields.source.value='';
+  updateStatus();
+  $('editor').showModal();
+  $('editor').scrollTop=0;
+}
+fields.layer.onchange=updateStatus;
+fields.status.onchange=updateHint;
+form.oninput=e=>{e.target.setCustomValidity('');$('problem').hidden=true};
+function closeEditor(){if(!busy)$('editor').close()}
+$('cancel').onclick=$('close').onclick=closeEditor;
+$('editor').oncancel=e=>{if(busy)e.preventDefault()};
+function setBusy(value){
+  busy=value;
+  for(const id of ['add','backup','mobileBackup'])$(id).disabled=value||!data.token;
+  for(const id of ['refresh','submit','cancel','close'])$(id).disabled=value;
+}
+async function api(path,changes){
+  const config={cache:'no-store',credentials:'same-origin',redirect:'error'};
+  if(changes)Object.assign(config,{method:'POST',headers:{'Content-Type':'application/json','X-NCE-Token':data.token},body:JSON.stringify(changes)});
+  const result=await fetch(path,config);
+  const body=await result.json();
+  if(!result.ok||body.error)throw Error(body.error||'请求失败，请刷新后重试');
+  return body;
+}
+async function load(prefer=selected,afterWrite=false){
+  setBusy(true);
+  try{
+    const next=await api('/api/data');
+    if(!Array.isArray(next.records)||!next.token)throw Error('返回的记忆数据不完整');
+    data=next;
+    byId=new Map(data.records.map(r=>[r.id,r]));
+    $('db').title=data.db;
+    $('connection').textContent='本机数据库已连接';
+    $('dot').classList.add('on');
+    $('latest').textContent=data.backup?'上次备份 '+dateText(data.backup):'尚未备份';
+    $('mobileBackup').title=$('latest').textContent;
+    const scopes=[...new Set(data.records.map(r=>r.scope))].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(s=>[s,s]);
+    options($('scope'),[['','全部项目与范围'],...scopes],$('scope').value);
+    options($('scopes'),scopes);
+    if(afterWrite){
+      if(!byId.has(prefer))throw Error('未找到刚保存的记录');
+      if(!inView(byId.get(prefer),currentView))currentView='all';
+      $('query').value=$('scope').value='';
+      $('status').value='';
+    }
+    navigation();
+    render(prefer);
+    if(afterWrite)show(prefer,true);
+    $('failure').hidden=true;
+  }catch(e){
+    data.token='';
+    $('connection').textContent='连接异常';
+    $('dot').classList.remove('on');
+    $('failure').textContent=(afterWrite?'已提交，未能刷新。请勿重复提交。':'本机数据读取失败，请刷新。')+' '+e.message;
+    $('failure').hidden=false;
+    $('count').textContent='数据未更新';
+    $('app').classList.remove('reading');
+  }finally{setBusy(false)}
+}
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(busy||!data.token)return;
+  for(const fld of form.querySelectorAll('[name]')){
+    if(!fld.disabled&&fld.required&&!fld.value.trim()){
+      fld.setCustomValidity('请填写有效内容');
+      fld.reportValidity();
+      return;
+    }
+  }
+  const payload={op:mode,actor:fields.actor.value.trim()};
+  if(original){
+    payload.id=original.id;
+    payload.reason=fields.reason.value.trim();
+    if(editing())payload.reason=(mode==='replace'?'替代　':'更正　')+payload.reason;
+  }
+  if(mode==='confirm')payload.source=fields.source.value.trim();
+  if(mode==='add'||editing()){
+    payload.op=mode==='add'||independentDraft()?'add':'revise';
+    if(payload.op==='add')delete payload.id;
+    for(const key of ['layer','scope','topic','title','body','status','event_date','source'])payload[key]=fields[key].value.trim();
+    if(fields.related_id.value)payload.related_id=Number(fields.related_id.value);
+  }
+  setBusy(true);
+  try{
+    const result=await api('/api/change',payload);
+    if(!result.ok)throw Error('未收到保存确认，请先刷新核对');
+    $('editor').close();
+    toast('已保存记录 #'+result.id);
+    await load(result.id,true);
+  }catch(err){
+    $('problem').textContent=err.message;
+    $('problem').hidden=false;
+    $('editor').scrollTop=$('editor').scrollHeight;
+  }finally{setBusy(false)}
+};
+async function backup(){
+  if(busy||!data.token)return;
+  setBusy(true);
+  try{
+    const result=await api('/api/change',{op:'backup'});
+    if(!result.ok)throw Error('未收到备份确认');
+    toast('已备份到本机'+(result.path?'　'+result.path:''));
+    await load();
+  }catch(e){toast('备份失败　'+e.message)}
+  finally{setBusy(false)}
+}
+$('backup').onclick=$('mobileBackup').onclick=backup;
+$('refresh').onclick=()=>load();
+$('add').onclick=()=>edit('add');
+$('view').onchange=()=>switchView($('view').value);
+$('clear').onclick=clearFilters;
+$('query').oninput=$('scope').onchange=$('status').onchange=()=>render();
+document.addEventListener('keydown',e=>{
+  if($('editor').open||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='Escape')$('app').classList.remove('reading');
+  if(e.key==='/'&&!e.target.matches('input,select,textarea')){
+    e.preventDefault();
+    $('app').classList.remove('reading');
+    $('query').focus();
+  }
+});
+load();
+</script>
+</body>
+</html>

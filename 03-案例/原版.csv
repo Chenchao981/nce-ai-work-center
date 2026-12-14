@@ -1,0 +1,5 @@
+source,row,product,lot,bin,V
+A.csv,11,P1,F001.01,1,2.41
+A.csv,12,P1,F001.01,2,2.87
+B.csv,11,P1,F001.02,1,2.43
+B.csv,12,P1,F001.02,2,2.91

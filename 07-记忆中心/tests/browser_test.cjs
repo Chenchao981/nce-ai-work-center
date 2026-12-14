@@ -1,0 +1,63 @@
+// Use only with an isolated store served by run_browser_test.py.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const b=await chromium.launch({channel:'msedge',headless:true});
+ try{
+ const page=await b.newPage({viewport:{width:1440,height:910},locale:'zh-CN'});
+ page.setDefaultTimeout(4500);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const url=process.argv[2];
+ const path=process.argv[3];
+ await page.goto(url);
+ const data=()=>page.evaluate(async()=>{const d=await (await fetch('/api/data')).json();return {db:d.db,records:d.records,backup:d.backup}});
+ const start=await data();
+ assert(start.db.endsWith('ui-sandbox.db'));
+ await page.locator('#rows button').first().waitFor();
+ await page.screenshot({path:path+'/desktop.png'});
+ await page.fill('#query','W105');
+ assert((await page.locator('#rows').innerText()).includes('W105'));
+ await page.fill('#query','');
+ const fill=async fields=>{for(const [k,v] of Object.entries(fields)) await page.fill('#change [name='+k+']',v)};
+ const post=async()=>{
+   const req=page.waitForResponse(r=>r.url().endsWith('/api/change'));
+   await page.click('#submit');
+   const resp=await req;
+   const body=await resp.json();
+   assert(body.ok,JSON.stringify(body));
+   await page.waitForFunction(()=>!document.querySelector('#editor').open&&!document.querySelector('#add').disabled);
+   return body.id;
+ };
+ await page.click('#add');
+ await page.selectOption('[name=layer]','L4');
+ await fill({scope:'测试范围',topic:'独立审阅试验',title:'界面验证记录',body:'保留 <script>bad()</script> 及编号 001',source:'测试样本 A',actor:'模拟用户'});
+ const a=await post();
+ const action=async label=>page.locator('#detail').getByRole('button',{name:label,exact:true}).click();
+ await action('审阅确认');
+ await fill({actor:'模拟用户',reason:'复核原文',source:'合成证明'});
+ const confirmed=await post();
+ await action('替代');
+ await page.selectOption('[name=status]','已确认');
+ await fill({actor:'模拟用户',reason:'合成规则变化',source:'合成说明第二版',body:'新版本测试'});
+ const revised=await post();
+ await action('标记失效');
+ await fill({actor:'模拟用户',reason:'样本停止使用'});
+ const end=await post();
+ const result=await data();
+ const trail=result.records.filter(r=>[a,confirmed,revised,end].includes(r.id));
+ assert.deepEqual(trail.map(t=>t.version),[4,3,2,1]);
+ assert.deepEqual(trail.map(t=>t.status),['已失效','已确认','已确认','待核实']);
+ assert.equal(result.records.length,start.records.length+4);
+ const request=page.waitForResponse(r=>r.url().endsWith('/api/change'));
+ await page.click('#backup');
+ assert((await (await request).json()).ok);
+ await page.setViewportSize({width:390,height:844});
+ await page.reload();
+ await page.locator('#rows button').first().waitFor();
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.screenshot({path:path+'/mobile.png'});
+ assert.deepEqual(errors,[]);
+ console.log('Edge: search, add, confirm, replace, retire, backup, 4 versions, escaped content, desktop & mobile passed');
+ }catch(e){const p=b.contexts()[0].pages()[0];console.log((await p.locator('body').innerText()).slice(-700));throw e}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

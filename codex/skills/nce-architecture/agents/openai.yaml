@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 系统架构评审"
+  short_description: "根据实际数据路径评估架构风险、性能瓶颈和改造代价并列明证据"
+  default_prompt: "使用 $nce-architecture 评审当前处理链，给出证据和改造优先级。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 数据对账验收"
+  short_description: "检查源记录错配、重复、丢失、统计结果和性能退化案例"
+  default_prompt: "使用 $nce-reconcile 核对候选结果的业务明细和分样本耗时。"

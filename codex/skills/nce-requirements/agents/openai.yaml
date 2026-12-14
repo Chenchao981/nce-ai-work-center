@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 业务需求分析"
+  short_description: "把生产与经营需求转换为业务场景、数据依据和验收案例"
+  default_prompt: "使用 $nce-requirements 梳理本次流程变更和需要验收的业务场景。"

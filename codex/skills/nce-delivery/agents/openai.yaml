@@ -1,0 +1,4 @@
+interface:
+  display_name: "新洁能 · 工程实施"
+  short_description: "按项目既有流程完成可追溯的实现、回归验证与交付检查"
+  default_prompt: "使用 $nce-delivery 按已确认的验收条件实施并验证本次修改。"
