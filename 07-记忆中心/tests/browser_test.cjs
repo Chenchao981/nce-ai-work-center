@@ -110,6 +110,36 @@ const assert=require('node:assert/strict');
  assert.match(await detail.innerText(),/没有现行版本/);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.screenshot({path:path+'/mobile-history.png'});
+ await page.selectOption('#view','inbox');
+ assert.equal(await rows.count(),2);
+ await search('C2');
+ await rows.first().click();
+ await page.screenshot({path:path+'/candidate-mobile.png'});
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await action('忽略候选');
+ await fill({actor:'审核人甲',reason:'重复经验'});
+ assert.equal(await post(),null);
+ assert.equal((await data()).records.length,result.records.length);
+ await page.setViewportSize({width:1440,height:910});
+ assert.equal(await rows.count(),1);
+ assert.match(await detail.innerText(),/测试建议 1 <script>/);
+ await page.screenshot({path:path+'/candidate.png'});
+ await action('审核入库');
+ for(const expected of ['AI工作中心','模拟的人工反馈','Codex 线程','轮次']){
+   assert((await page.locator('#preview').innerText()).includes(expected));
+ }
+ assert(!(await page.locator('#change').evaluate(form=>form.checkValidity())));
+ await fill({actor:'审核人乙',reason:'合成证据已核对'});
+ const accepted=await post();
+ const after=await data();
+ assert.equal(after.records.length,result.records.length+1);
+ assert.equal(after.records[0].id,accepted);
+ assert.equal(after.records[0].status,'已确认');
+ assert.match(after.records[0].source,/候选 C1/);
+ assert.equal(await page.locator('#heading').innerText(),'全部记忆');
+ await page.locator('#nav button').filter({hasText:'候选记忆'}).click();
+ assert.equal(await rows.count(),0);
+ console.log('Candidate: isolated queue, mobile ignore, desktop confirmation and readback passed');
  assert.deepEqual(errors,[]);
  console.log('Edge: exact search, source drift, history links, add, confirm, replace, retire, backup, 4 versions, escaped content, desktop & mobile passed');
  }catch(e){const p=b.contexts()[0].pages()[0];console.log((await p.locator('body').innerText()).slice(-700));throw e}finally{await b.close()}

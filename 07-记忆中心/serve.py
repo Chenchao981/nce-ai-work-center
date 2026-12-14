@@ -10,6 +10,7 @@ import sys
 import time
 import webbrowser
 from memory import DB, ROOT, Store
+from candidates import Inbox
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
@@ -44,7 +45,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(200,(ROOT/'web/index.html').read_bytes(),'text/html')
         if self.path=='/api/data' and self.command=='GET':
             srv.last=time.monotonic()
-            return self.answer(200,dict(token=srv.token,**srv.store.data()))
+            payload=dict(token=srv.token,**srv.store.data())
+            try:
+                payload['candidates']=srv.inbox.records()
+            except (sqlite3.Error,OSError):
+                payload.update(candidates=[],inbox_error='候选库读取失败，请检查本机文件后刷新。')
+            return self.answer(200,payload)
         if self.path=='/api/change' and self.command=='POST':
             if self.headers.get('Origin')!=origin or not secrets.compare_digest(self.headers.get('X-NCE-Token',''),srv.token):
                 return self.answer(403,{'error':'会话已过期，请重新打开页面'})
@@ -57,6 +63,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d,dict) or {'source_path','reviewed_hash'} & d.keys():
                 return self.answer(400,{'error':'请通过本机命令行核验文件来源'})
             srv.last=time.monotonic()
+            if d.get('op') in ('accept_candidate','ignore_candidate'):
+                return self.answer(200,srv.inbox.review(d))
             return self.answer(200,srv.store.change(d))
         self.answer(404,{'error':'无此操作'})
 
@@ -74,6 +82,7 @@ def make_server(store,port=0):
     srv.timeout=3
     srv.token=secrets.token_hex(32)
     srv.store=store
+    srv.inbox=Inbox(store)
     srv.last=time.monotonic()
     return srv
 

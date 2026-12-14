@@ -232,14 +232,17 @@ class Store:
                     active_id=None if latest['status']=='已失效' else latest['id'],
                     versions=versions)
 
-    def change(self,d):
-        check(isinstance(d,dict),'输入须为 JSON 对象')
-        if d.get('op')=='backup':
-            return dict(ok=True,path=str(self.backup()))
+    def backup_before_write(self):
         # Preserve a clean pre-change snapshot on the first write each day.
         latest=self.latest()
         if latest is None or not latest.name.startswith(self.path.stem+'-'+now().strftime('%Y%m%d')+'-'):
             self.backup()
+
+    def change(self,d):
+        check(isinstance(d,dict),'输入须为 JSON 对象')
+        if d.get('op')=='backup':
+            return dict(ok=True,path=str(self.backup()))
+        self.backup_before_write()
         with connection(self.path) as con:
             verify(con)
             con.execute('BEGIN IMMEDIATE')

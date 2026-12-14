@@ -14,6 +14,7 @@
 !/codex/全局增补.md
 !/codex/协作.md
 !/02-流程/自然语言示例.md
+!/02-流程/自动发现.md
 !/03-案例/原版.csv
 !/03-案例/候选.csv
 !/03-案例/balance.json
@@ -31,6 +32,8 @@
 !/05-评测/评分/判据.md
 !/05-评测/评分/记录模板.csv
 !/07-记忆中心/memory.py
+!/07-记忆中心/candidates.py
+!/07-记忆中心/tests/test_candidates.py
 !/07-记忆中心/serve.py
 !/07-记忆中心/init_empty.py
 !/07-记忆中心/启动记忆中心.cmd
