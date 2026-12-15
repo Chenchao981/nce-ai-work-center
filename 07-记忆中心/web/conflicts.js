@@ -49,7 +49,7 @@ function showIssue(r,p){
     r.references?.length?'关联记忆 '+r.references.map(id=>'#'+id).join('、'):'无直接关联的后续记忆',
     r.tests?.length?'关联用例 '+r.tests.join('、'):'暂无已登记的关联用例'];
   add(p,'影响范围',div('muted',impact.join('　·　')));
-  if(r.evidence?.length)p.append(fold('查看证据记录（'+r.evidence.length+'）',...r.evidence.map(v=>{
+  if(r.evidence?.length)p.append(fold('查看证据记录（'+r.evidence.length+' 条，来自 '+r.source_count+' 个轮次）',...r.evidence.map(v=>{
     const item=v.item||v;return div('pre',[item.source,item.body,item.thread_id,item.turn_id].filter(Boolean).join('\n'))
   })));
   if(r.actions?.length){
@@ -85,7 +85,7 @@ function decide(r,key){
   openForm(actions[key],'确认'+actions[key],fields,async data=>{
     const res=await api('/api/change',{op:'resolve_conflict',id:r.id,ticket:r.ticket,decision:key,...data});
     selected=r.id;filter.value='all';
-    return 'D'+r.id+' 已登记'+actions[key]+(res.id?' · 正式记录 #'+res.id:'');
+    return 'D'+r.id+' 已登记'+actions[key]+(res.id?' · 正式记录 #'+res.id:'')+(res.warning?' · '+res.warning:'');
   });
 }
 async function reload(){

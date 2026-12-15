@@ -277,7 +277,7 @@ function navigation(){
   const mobile=[];
   for(const [key,label] of Object.entries(views)){
     if(key==='review'){
-      const routes=[['conflicts','规则冲突',data.open_conflicts??'—']];
+      const routes=[['conflicts','规则冲突',data.open_conflicts??'—'],['regression','错误复测','查看']];
       for(const [slug,title,count] of routes){
         const link=button(title,()=>location.assign('/'+slug));
         link.prepend(icon(slug==='conflicts'?'review':'body'));
@@ -692,11 +692,11 @@ form.onsubmit=async e=>{
     if(!result.ok)throw Error('未收到保存确认，请先刷新核对');
     $('editor').close();
     if(mode==='ignore_candidate'){
-      toast('已忽略候选 C'+result.candidate_id);
+      toast('已忽略候选 C'+result.candidate_id+(result.warning?' · '+result.warning:''));
       $('query').value='';
       await load(null);
     }else{
-      toast('已保存记录 #'+result.id);
+      toast('已保存记录 #'+result.id+(result.warning?' · '+result.warning:''));
       await load(result.id,true);
     }
   }catch(err){

@@ -9,8 +9,10 @@ from uuid import uuid4
 
 from memory import Store, check, connection, digest, integrity, now, verify, norm
 from candidates import Inbox
+from regression import Regression
+from case_drafts import Drafts
 
-NAMES = ('memory.db', 'candidates.db')
+NAMES = ('memory.db', 'candidates.db', 'regression.db', 'case_drafts.db')
 
 
 def tables(con):
@@ -25,6 +27,25 @@ def audit(folder):
         check(not con.execute("""SELECT 1 FROM records r LEFT JOIN actions a ON a.record_id=r.id
               WHERE a.id IS NULL OR a.actor!=r.actor OR a.reason!=r.reason OR a.at!=r.created_at""").fetchone(),
               '正式库审计记录不一致')
+    for name,table in zip(NAMES[2:],('runs','drafts')):
+        if not (folder/name).exists():
+            continue
+        with connection(folder/name,True) as con:
+            check(con.execute('PRAGMA integrity_check').fetchone()[0]=='ok' and
+                  not con.execute('PRAGMA foreign_key_check').fetchone(), '案例或复测库损坏')
+            stats[table]=con.execute('SELECT count(*) FROM '+table).fetchone()[0]
+            if table=='drafts':
+                decisions={}
+                if (folder/NAMES[1]).exists():
+                    with connection(folder/NAMES[1],True) as q:
+                        if 'decisions' in tables(q):
+                            decisions=dict(q.execute('SELECT id,conflict_id FROM decisions'))
+                for row in con.execute('SELECT * FROM drafts'):
+                    payload=json.loads(row['payload'])
+                    if row['decision_id'] is not None:
+                        check(decisions.get(row['decision_id'])==row['conflict_id'],'草稿裁决不匹配')
+                    if payload['record_id'] is not None:
+                        check(records.get(payload['record_id'])==payload['scope'],'草稿正式记录不匹配')
     if not (folder / NAMES[1]).exists():
         return stats
     with connection(folder / NAMES[1], True) as con:
@@ -61,7 +82,7 @@ def validate(folder):
     folder = Path(folder)
     manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf8'))
     hashes = manifest['sha256']
-    check(manifest.get('schema') == 1 and set(hashes) in ({NAMES[0]}, set(NAMES)), '快照清单格式错误')
+    check(manifest.get('schema') == 1 and {NAMES[0]} <= set(hashes) <= set(NAMES), '快照清单格式错误')
     for name in NAMES:
         p = folder / name
         check(not p.is_symlink() and p.exists() == (name in hashes), '快照文件不匹配')
@@ -77,12 +98,17 @@ def snapshot(store):
     out = store.backups / '配套' / stamp
     out.mkdir(parents=True)
     sources = {'main':NAMES[0]}
-    # One read transaction pins both rollback-journal databases for the full copy.
+    extra={'scores':Regression(store).path,'examples':Drafts(store).path}
+    # One read transaction pins the rollback-journal databases for the full copy.
     with connection(store.path,True) as con:
         verify(con)
         if inbox.exists():
             con.execute('ATTACH DATABASE ? AS queue', (inbox.as_uri()+'?mode=ro',))
             sources['queue'] = NAMES[1]
+        for schema,path in extra.items():
+            if path.exists():
+                con.execute('ATTACH DATABASE ? AS '+schema,(path.as_uri()+'?mode=ro',))
+                sources[schema]=NAMES[2 if schema=='scores' else 3]
         con.execute('BEGIN')
         for schema in sources:
             check(con.execute('PRAGMA '+schema+'.journal_mode').fetchone()[0] in ('delete','truncate','persist'),
@@ -91,6 +117,7 @@ def snapshot(store):
         for schema, name in sources.items():
             with connection(out/name) as dest:
                 con.backup(dest, name=schema)
+        check(all(p.exists()==(key in sources) for key,p in extra.items()),'备份时出现新复测或草稿库，请重试')
         check(inbox.exists()==('queue' in sources), '备份时出现新候选库，请重试')
     manifest = dict(schema=1, created_at=now().isoformat(timespec='seconds'), counts=audit(out),
                     sha256={name:digest(out/name) for name in sources.values()})

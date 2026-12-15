@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from case_drafts import Drafts
+from regression import Regression
 from candidates import Inbox
 from memory import ROOT,Store
 from serve import make_server
@@ -40,6 +42,9 @@ def run():
             finally:
                 srv.shutdown()
                 thread.join()
+        assert len(Drafts(store).records())==3
+        assert len(Drafts(store).records(history=True))==4
+        assert Regression(store).data()['latest']['metrics']['failed']==1
         assert len(q.records())==0
         assert len(store.data()['records'])==2
         assert all(r['state']=='resolved' for r in q.conflicts())

@@ -10,7 +10,10 @@ import sys
 import time
 import webbrowser
 from memory import DB, ROOT, Store
-from candidates import Inbox
+from candidates import Inbox, PROJECTS
+from regression import Regression
+from case_drafts import Drafts
+from auto_check import check_updates, paused
 import pair_backup
 
 class Handler(BaseHTTPRequestHandler):
@@ -36,6 +39,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def saved(self,result):
+        # The business transaction has already committed. Never signal a reason to submit it twice.
+        warning=refresh_checks(self.server,'审核或规则变更')
+        if warning:
+            result['warning']=warning
+        self.answer(200,result)
+
     def route(self):
         srv=self.server
         origin='http://127.0.0.1:'+str(srv.server_port)
@@ -44,17 +54,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/' and self.command=='GET':
             srv.last=time.monotonic()
             return self.answer(200,(ROOT/'web/index.html').read_bytes(),'text/html')
-        if self.command=='GET' and self.path in ('/conflicts',):
+        if self.command=='GET' and self.path in ('/conflicts','/regression'):
             srv.last=time.monotonic()
             page=(ROOT/'web/workspace.html').read_text(encoding='utf8')
             script=(ROOT/'web'/(self.path[1:]+'.js')).read_text(encoding='utf8')
             return self.answer(200,page.replace('/*PAGE*/',script).encode('utf8'),'text/html')
+        if self.command=='GET' and self.path=='/api/regression':
+            srv.last=time.monotonic()
+            return self.answer(200,dict(token=srv.token,projects=PROJECTS,paused=paused(srv.store),
+                warning=srv.warning,drafts=srv.drafts.records(history=True),**srv.engine.data()))
+        if self.command=='GET' and self.path.startswith('/api/regression/run/'):
+            srv.last=time.monotonic()
+            return self.answer(200,srv.engine.history(int(self.path.split('/')[-1])))
         if self.command=='GET' and self.path=='/api/conflicts':
             srv.last=time.monotonic()
             rows=srv.inbox.conflicts()
             records=srv.store.data()['records']
+            cases=srv.engine.cases() if rows else []
             for row in rows:
                 ids={i for i in (row.get('record_id'),row.get('latest_id')) if i}
+                row['tests']=[c['id'] for c in cases if c['rule_id'] in ids]
                 row['references']=[r['id'] for r in records if r['current'] and r['related_id'] in ids]
             return self.answer(200,dict(token=srv.token,items=rows))
         if self.path=='/api/data' and self.command=='GET':
@@ -81,13 +100,24 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d,dict) or {'source_path','reviewed_hash'} & d.keys():
                 return self.answer(400,{'error':'请通过本机命令行核验文件来源'})
             srv.last=time.monotonic()
+            if d.get('op')=='run_regression':
+                run=srv.engine.run('页面复测',changed_only=d.get('changed_only'))
+                return self.answer(200,dict(ok=True,id=run and run['id']))
+            if d.get('op') in ('create_draft','revise_draft'):
+                return self.answer(200,srv.drafts.create(d))
+            if d.get('op')=='assess':
+                run=srv.engine.assess(d.get('run_id'),d.get('case_id'),reviewer=d.get('reviewer'),
+                        evidence=d.get('evidence'),actual=d.get('actual'),passed=d.get('passed'),
+                        original=d.get('original',''),original_passed=d.get('original_passed'),
+                        elapsed_ms=d.get('elapsed_ms'))
+                return self.answer(200,dict(ok=True,id=run['id']))
             if d.get('op')=='backup':
                 return self.answer(200,dict(ok=True,path=str(pair_backup.snapshot(srv.store))))
             if d.get('op')=='resolve_conflict':
-                return self.answer(200,srv.inbox.resolve(d))
+                return self.saved(srv.inbox.resolve(d))
             if d.get('op') in ('accept_candidate','ignore_candidate'):
-                return self.answer(200,srv.inbox.review(d))
-            return self.answer(200,srv.store.change(d))
+                return self.saved(srv.inbox.review(d))
+            return self.saved(srv.store.change(d))
         self.answer(404,{'error':'无此操作'})
 
     def do_GET(self):
@@ -99,12 +129,23 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(500,{'error':'本机文件或数据库异常，请检查自检结果后刷新'})
     do_POST=do_GET
 
+def refresh_checks(srv,trigger):
+    try:
+        srv.warning='。'.join(check_updates(srv.store,trigger)['warnings'])
+    except Exception:
+        srv.warning='增量检查异常，请在复测页核对。已保存的业务操作无需重复提交。'
+    return srv.warning
+
+
 def make_server(store,port=0):
     srv=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     srv.timeout=3
     srv.token=secrets.token_hex(32)
     srv.store=store
     srv.inbox=Inbox(store)
+    srv.engine=Regression(store)
+    srv.drafts=Drafts(store)
+    srv.warning=''
     srv.last=time.monotonic()
     return srv
 
@@ -116,11 +157,16 @@ def main():
         url=f'http://127.0.0.1:{srv.server_port}/'
         if sys.stdout:
             print(url,flush=True)
+        refresh_checks(srv,'启动检查')
+        checked=time.monotonic()
         if not a.headless and not webbrowser.open(url):
             raise RuntimeError('无法打开默认浏览器')
         # New launches always use an independent port. All share the same transactional store.
         while time.monotonic()-srv.last < 1800:
             srv.handle_request()
+            if time.monotonic()-checked>=60:
+                refresh_checks(srv,'运行中检查')
+                checked=time.monotonic()
 
 if __name__=='__main__':
     try:

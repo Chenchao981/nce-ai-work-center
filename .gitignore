@@ -34,6 +34,14 @@
 !/07-记忆中心/memory.py
 !/07-记忆中心/candidates.py
 !/07-记忆中心/pair_backup.py
+!/07-记忆中心/regression.py
+!/07-记忆中心/regression_cases.py
+!/07-记忆中心/case_drafts.py
+!/07-记忆中心/auto_check.py
+!/07-记忆中心/web/regression.js
+!/07-记忆中心/tests/test_regression.py
+!/07-记忆中心/tests/test_drafts.py
+!/07-记忆中心/tests/test_auto_check.py
 !/07-记忆中心/tests/test_pairs.py
 !/07-记忆中心/tests/test_conflicts.py
 !/07-记忆中心/tests/test_workflow_ui.py
