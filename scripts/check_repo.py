@@ -29,7 +29,8 @@ def main():
     tests=['Installation.test_questions','Installation.test_score']
     tests += ['Offline.test_'+name for name in ['wrong_lot','reorder_and_loss','fee','w105','balance','timing','margin','cli']]
     run('04-工具','-m','unittest','-v',*['verify.'+i for i in tests])
-    run('07-记忆中心/tests','-m','unittest','-v','test_acceptance','test_safety.Tests','test_candidates')
+    run('07-记忆中心/tests','-m','unittest','-v','test_acceptance','test_safety.Tests','test_candidates',
+        'test_conflicts','test_pairs')
 
 if __name__=='__main__':
     main()

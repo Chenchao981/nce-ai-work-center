@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作中心 · 新洁能</title>
+<style>
+:root{--ink:#132e41;--green:#08695e;--edge:#dce5e9;--muted:#596f7c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;background:#f5f8f9;color:var(--ink);overflow-wrap:anywhere}
+header{background:white;border-bottom:1px solid var(--edge)}
+nav,.shell{max-width:1520px;margin:auto;padding:0 clamp(14px,3vw,50px)}
+nav,.line,.spread,.tools,.meta,.buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{min-height:65px;gap:24px}nav a{text-decoration:none;color:var(--muted);font-weight:600}
+nav a.active{color:var(--green);box-shadow:0 3px var(--green);padding:19px 0}
+nav a:first-child{color:var(--green);font-size:17px;margin-right:12px}
+a,summary{color:var(--green);cursor:pointer}
+small,.meta,.muted{color:var(--muted);font-size:13px}.meta{gap:6px}
+h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:.02em}h2{font-size:19px;line-height:1.5}h3{font-size:15px;margin-bottom:7px}
+button,select,input,textarea{font:inherit;background:white;color:inherit;max-width:100%;min-width:0;border:1px solid #cad7dc;border-radius:8px;padding:8px 12px}
+button,select{cursor:pointer}button:hover{background:#edf6f5;border-color:#83aaa8}button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--green);border-color:var(--green);color:white;font-weight:600}
+:focus-visible{outline:3px solid #70c8ba;outline-offset:1px}
+.spread{justify-content:space-between}.lead{margin:22px 0 16px}
+.tools{margin:14px 0}.tools input{flex:1;min-width:170px}.tools select{max-width:280px}
+.layout{display:grid;grid-template-columns:minmax(260px,28%) minmax(0,1fr);gap:18px;align-items:start;padding-bottom:36px}
+.card,#list,#detail,dialog{border:1px solid var(--edge);background:white;border-radius:12px;min-width:0}
+#list{max-height:calc(100vh - 242px);overflow:auto;position:sticky;top:10px}
+#detail{padding:23px}.card{padding:16px}
+.row{display:grid;text-align:left;border-radius:0;gap:7px;width:100%;border:none;border-bottom:1px solid var(--edge);padding:15px;white-space:normal}
+.row[aria-pressed=true]{background:#e7f5f0;box-shadow:inset 3px 0 var(--green)}
+.tag{display:inline-flex;align-items:center;color:#3c586c;background:#edf2f6;border-radius:5px;padding:2px 8px;font-size:12px;white-space:nowrap}
+.warn,.notice{color:#815015;background:#fff4de}.ok{color:#086049;background:#dff4ea}.bad{background:#fbeae6;color:#982f23}
+.notice,#message{padding:12px 16px;border-radius:9px;margin:14px 0}
+.block{padding-top:16px;margin-top:16px;border-top:1px solid var(--edge)}
+.pair{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0}
+.pair .card:last-child{background:#f2f9f7;border-color:#c9e3dc}
+.pre{white-space:pre-wrap;margin:8px 0;word-break:break-word}
+.empty{padding:38px 14px;text-align:center;color:var(--muted)}
+details{margin:9px 0}
+dialog{width:min(590px,94vw);color:inherit;max-height:90dvh;overflow:auto;padding:22px}
+dialog::backdrop{background:#0a2b4360}
+label{display:block;margin:12px 0;font-weight:600}label input,label textarea,label select{width:100%;font-weight:400;display:block;margin-top:5px}
+textarea{resize:vertical}#alert{padding:10px;margin:10px 0}#close{border:none}
+.stats{display:flex;gap:10px;flex-wrap:wrap}.stats .card{flex:1;padding:12px 16px;min-width:110px}.stats b{font-size:20px;display:block}
+@media(max-width:850px){.layout,.pair{grid-template-columns:1fr}#list{max-height:245px;position:static}#detail{padding:15px}.lead{margin:13px 0}nav{gap:14px;font-size:13px;min-height:53px}nav a.active{padding:14px 0}nav a:first-child{font-size:14px;margin:0}.tools select{max-width:100%}.card{padding:12px}h1{font-size:22px}.tools>*{flex:1 1 auto}.tools input{flex-basis:100%}}
+</style></head>
+<body>
+<header><nav><a href="/">‹ 记忆中心</a><a href="/conflicts">规则冲突</a></nav></header>
+<main class="shell">
+<div class="spread lead"><div><h1 id="title"></h1><p id="subtitle" class="muted"></p></div>
+<div class="buttons" id="controls"><button id="refresh">刷新</button></div></div>
+<div id="message" role="status" hidden></div><div id="metrics"></div>
+<div class="tools" id="tools"><input type="search" id="search" aria-label="搜索"></div>
+<div class="layout"><div id="list" aria-label="列表"></div><article id="detail" tabindex="-1"></article></div>
+</main>
+<dialog id="modal"><form id="form">
+<div class="spread"><h2 id="caption"></h2><button type="button" id="close" aria-label="关闭">✕</button></div>
+<div id="fields"></div><div id="alert" class="bad" role="alert" hidden></div>
+<div class="buttons"><button type="submit" id="submit" class="primary">确认提交</button><button type="button" id="cancel">取消</button></div>
+</form></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const node=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
+const div=(cls,text)=>node('div',cls,text);
+const btn=(text,action,cls='')=>{const b=node('button',cls,text);b.type='button';b.onclick=action;return b};
+const tag=(text,cls='')=>node('span','tag '+cls,text);
+const pre=v=>div('pre',typeof v==='string'?v:JSON.stringify(v,null,2));
+const line=(...children)=>{const d=div('line');d.append(...children);return d};
+function title(name,desc,hint){
+  $('title').textContent=name;document.title=name+' · 新洁能';$('subtitle').textContent=desc;$('search').placeholder=hint;
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.pathname===location.pathname));
+}
+function pick(id,pairs,label){
+  const s=node('select');s.id=id;s.setAttribute('aria-label',label);fill(s,pairs);
+  $('tools').append(s);return s;
+}
+function fill(s,pairs){
+  const old=s.value;s.replaceChildren(...pairs.map(([v,t])=>new Option(t,v)));
+  if(pairs.some(([v])=>String(v)===old))s.value=old;
+}
+function add(panel,heading,...content){
+  const d=div('block');d.append(node('h3','',heading),...content);panel.append(d);return d
+}
+function fold(name,...content){
+  const el=node('details');el.append(node('summary','',name),...content);return el
+}
+function message(txt='',cls='bad'){
+  $('message').hidden=!txt;$('message').className=cls;$('message').textContent=txt;
+}
+let token='';
+async function api(path,payload){
+  const opts={cache:'no-store',redirect:'error',credentials:'same-origin'};
+  if(payload)Object.assign(opts,{method:'POST',headers:{'Content-Type':'application/json','X-NCE-Token':token},body:JSON.stringify(payload)});
+  const res=await fetch(path,opts);const body=await res.json();
+  if(!res.ok||body.error)throw Error(body.error||'请求失败');
+  if(body.token)token=body.token;
+  return body;
+}
+function field(name,label,rows=0,limit=500,required=true){
+  const el=node(rows?'textarea':'input');el.name=name;el.maxLength=limit;el.required=required;el.autocomplete='off';
+  if(rows)el.rows=rows;
+  const l=node('label','',label);l.append(el);return l;
+}
+function openForm(caption,action,fields,save){
+  $('caption').textContent=caption;$('fields').replaceChildren(...fields);
+  $('alert').hidden=true;$('submit').textContent=action;
+  $('form').onsubmit=async e=>{
+    e.preventDefault();if($('submit').disabled)return;
+    const data=Object.fromEntries(new FormData(e.target));
+    $('submit').disabled=true;$('alert').hidden=true;message();
+    try{const note=await save(data);$('modal').close();await load();if(token)message(note,'ok');else message('已提交，刷新失败。请重新加载核对，勿重复提交。')}
+    catch(err){$('alert').textContent=err.message;$('alert').hidden=false}
+    finally{$('submit').disabled=false}
+  };
+  $('modal').showModal();
+}
+$('cancel').onclick=$('close').onclick=()=>$('modal').close();
+function focusDetail(){
+  if(matchMedia('(max-width:850px)').matches)$('detail').scrollIntoView({block:'start'});
+}
+async function load(){
+  message();$('refresh').disabled=true;
+  try{await reload()}
+  catch(e){token='';message('读取失败，请刷新核对。'+e.message);$('list').replaceChildren();$('detail').replaceChildren()}
+  finally{$('refresh').disabled=false}
+}
+$('refresh').onclick=load;
+/*PAGE*/
+load();
+</script></body></html>

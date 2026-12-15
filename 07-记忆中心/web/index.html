@@ -254,6 +254,7 @@ const formal=r=>['已确认','已验证'].includes(r.status);
 const historyRecord=r=>!r.current||r.status==='已失效';
 const sourceIssue=r=>['已变化','未找到'].includes(r.source_state);
 function recordStatus(r){
+  if(r.frozen||r.conflict_ids?.length)return '规则有争议';
   if(r.ticket)return '待审核';
   if(!r.current)return '历史 · '+r.status;
   return r.status!=='已失效'&&sourceIssue(r)?'来源待复核':r.status;
@@ -275,6 +276,16 @@ function navigation(){
   $('nav').replaceChildren();
   const mobile=[];
   for(const [key,label] of Object.entries(views)){
+    if(key==='review'){
+      const routes=[['conflicts','规则冲突',data.open_conflicts??'—']];
+      for(const [slug,title,count] of routes){
+        const link=button(title,()=>location.assign('/'+slug));
+        link.prepend(icon(slug==='conflicts'?'review':'body'));
+        link.append(el('small','',count));
+        $('nav').append(link);
+        mobile.push(['/'+slug,title+' ('+count+')']);
+      }
+    }
     if(key==='L1')$('nav').append(el('div','navtitle','记忆层级'));
     const b=button(label,()=>switchView(key));
     const n=viewRows(key).length;
@@ -298,6 +309,7 @@ function navigation(){
   $('status').disabled=currentView==='review';
 }
 function switchView(key){
+  if(key.startsWith('/'))return location.assign(key);
   currentView=key;
   navigation();
   clearFilters();
@@ -407,6 +419,17 @@ function show(id,read=false){
   const meta=el('div','meta');
   meta.append(el('span','',numberOf(r)+(r.ticket?'':' · v'+r.version)),el('span','','事件日期 '+r.event_date),el('span','','主题 '+r.topic));
   panel.append(back,tags,el('h2','',r.title),meta);
+  const disputed=r.frozen||r.conflict_ids?.length;
+  if(disputed){
+    const warning=el('div','note','存在待裁决的不同意见，请先核对适用条件。');
+    for(const key of r.conflict_ids||[])warning.append(button('查看冲突 D'+key,()=>location.assign('/conflicts#D'+key),'plain'));
+    panel.append(warning);
+  }
+  if(r.conditions&&Object.keys(r.conditions).length)panel.append(el('div','box',Object.entries(r.conditions).map(([k,v])=>k+' '+v).join(' · ')));
+  if(r.evidence?.length>1){
+    const notes=section('补充依据','source');
+    for(const e of r.evidence)notes.append(el('div','box',e.source||e.body||e.item?.source||'依据已登记'));
+  }
   if(inInbox()){
     panel.append(el('div','note','尚未入库。请核对项目、适用条件与原始对话，候选内容不构成操作授权。'));
     section('候选摘要','body').append(el('div','prose',r.body));
@@ -414,7 +437,7 @@ function show(id,read=false){
       el('div','path','Codex 线程 '+r.thread_id),el('div','path','轮次 '+r.turn_id),
       el('div','meta','发现时间 '+dateText(r.created_at)));
     const group=el('div','actions');
-    group.append(button('审核入库',()=>edit('accept_candidate',r),'primary','confirm'),
+    if(!disputed)group.append(button('审核入库',()=>edit('accept_candidate',r),'primary','confirm'),
                  button('忽略候选',()=>edit('ignore_candidate',r)));
     panel.append(group);
     return;
@@ -431,11 +454,11 @@ function show(id,read=false){
     else if(r.layer==='L5')panel.append(el('div','note','这条记录只证明历史事件，当前状态须重新核实。'));
     else if(r.use)panel.append(el('div',r.needs_review?'note':'meta',r.use));
     const group=el('div','actions');
-    if(!sourceIssue(r)){
+    if(!sourceIssue(r)&&!disputed){
       if(!formal(r))group.append(button(r.layer==='L5'?'审阅验证':'审阅确认',()=>edit('confirm',r),'primary','confirm'));
       group.append(button('更正',()=>edit('revise',r),'','revise'),button('替代',()=>edit('replace',r),'','replace'));
     }
-    group.append(button('标记失效',()=>edit('retire',r),'danger','retire'));
+    if(!disputed)group.append(button('标记失效',()=>edit('retire',r),'danger','retire'));
     panel.append(group);
   }
   section('记忆正文','body').append(el('div','prose',r.body));
@@ -617,6 +640,7 @@ async function load(prefer=selected,afterWrite=false){
     $('connection').textContent='本机数据库已连接';
     $('dot').classList.add('on');
     $('latest').textContent=data.backup?'上次备份 '+dateText(data.backup):'尚未备份';
+    if(data.pair_time)$('latest').textContent='配套备份 '+data.pair_time.replace(/^(....)(..)(..)-(..)(..).*$/,'$1-$2-$3 $4:$5');
     $('mobileBackup').title=$('latest').textContent;
     if(afterWrite){
       if(!byId.has(prefer))throw Error('未找到刚保存的记录');

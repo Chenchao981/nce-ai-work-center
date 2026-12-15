@@ -33,6 +33,13 @@
 !/05-评测/评分/记录模板.csv
 !/07-记忆中心/memory.py
 !/07-记忆中心/candidates.py
+!/07-记忆中心/pair_backup.py
+!/07-记忆中心/tests/test_pairs.py
+!/07-记忆中心/tests/test_conflicts.py
+!/07-记忆中心/tests/test_workflow_ui.py
+!/07-记忆中心/tests/workflow.cjs
+!/07-记忆中心/web/workspace.html
+!/07-记忆中心/web/conflicts.js
 !/07-记忆中心/tests/test_candidates.py
 !/07-记忆中心/serve.py
 !/07-记忆中心/init_empty.py

@@ -102,14 +102,48 @@ def status_of(row, cache):
         return '未找到'
     return '一致' if row['source_hash']==cache[p] else '已变化'
 
-def public(row, cache):
+def inbox_path(p):
+    return p.with_name('candidates.db' if p.name.lower()=='memory.db' else p.name+'.candidates.db')
+
+def identity(layer,scope,topic):
+    return json.dumps([layer,norm(scope),norm(topic)],ensure_ascii=False)
+
+def disputes(path):
+    # 只读旁库，新检出和 1.4 队列不触发迁移。读不到冲突状态时不能声称无争议。
+    index={}
+    p=inbox_path(path)
+    if not p.exists():
+        return index
+    try:
+        with connection(p,True) as con:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conflicts'").fetchone():
+                return index
+            for row in con.execute("SELECT identity,id,conditions FROM conflicts WHERE state!='resolved' ORDER BY id"):
+                index.setdefault(row['identity'],[]).append((row['id'],json.loads(row['conditions'])))
+    except (OSError,sqlite3.Error,ValueError):
+        return None
+    return index
+
+def public(row, cache, index):
     d = dict(row)
-    d.pop('identity',None)
+    key=d.pop('identity')
     d['current'] = bool(d['current'])
     d['source_state'] = status_of(d,cache)
     d['needs_review'] = d['source_state'] in ('未找到','已变化') or d['status'] in ('待核实','合理推断')
+    conflicts=(index or {}).get(key,[]) if d['current'] else []
+    d['conflict_ids']=[cid for cid,_ in conflicts]
     if not d['current'] or d['status']=='已失效':
         d['use'] = '仅历史'
+    elif index is None:
+        d['needs_review']=True
+        d['use']='冲突状态读取失败，请核对候选库后复核'
+    elif conflicts:
+        d['needs_review']=True
+        labels=['D'+str(cid)+'（'+('、'.join(k+'='+v for k,v in cond.items()) or '条件待核')+'）'
+                for cid,cond in conflicts]
+        d['use']='存在未决争议 '+ '、'.join(labels)+'。涉及或无法排除的条件须先复核，勿直接执行'
+        if d['source_state'] in ('未找到','已变化'):
+            d['use']+='。来源异常，暂不采信'
     elif d['needs_review']:
         d['use'] = '待复核，不作定论'
     elif d['layer']=='L5':
@@ -191,7 +225,8 @@ class Store:
             actions=[dict(r) for r in con.execute('SELECT * FROM actions ORDER BY id DESC')]
         cache={}
         p=self.latest()
-        return dict(records=[public(r,cache) for r in records],db=str(self.path),actions=actions,
+        index=disputes(self.path)
+        return dict(records=[public(r,cache,index) for r in records],db=str(self.path),actions=actions,
                     backup=datetime.fromtimestamp(p.stat().st_mtime,CN).isoformat(timespec='seconds') if p else '')
 
     def search(self,query,scope,history=False):
@@ -204,6 +239,7 @@ class Store:
                 words.append(token)
         cache={}
         result=[]
+        index=disputes(self.path)
         with connection(self.path,True) as con:
             con.create_function('scope_key',1,norm)
             table='timeline' if history else 'active'
@@ -213,7 +249,7 @@ class Store:
                     continue
                 s=norm(' '.join(row[k] for k in ('title','topic','scope','body','source','event_date','status','layer')))
                 if all(t in s for t in words):
-                    result.append(public(row,cache))
+                    result.append(public(row,cache,index))
         return result
 
     def trace(self,record_id,scope):
@@ -226,7 +262,8 @@ class Store:
                 ORDER BY version DESC""",(as_id(record_id),*scopes,*scopes)).fetchall()
         check(rows,'记录不存在或超出范围')
         cache={}
-        versions=[public(row,cache) for row in rows]
+        index=disputes(self.path)
+        versions=[public(row,cache,index) for row in rows]
         latest=versions[0]
         return dict(requested_id=record_id,latest_id=latest['id'],
                     active_id=None if latest['status']=='已失效' else latest['id'],
@@ -349,7 +386,7 @@ def main():
     if args.cmd=='check':
         return dict(sqlite=sqlite3.sqlite_version,**integrity(store.path))
     if args.cmd=='pending':
-        return [{k:r[k] for k in ('id','scope','title','status','source_state','use')}
+        return [{k:r[k] for k in ('id','scope','title','status','source_state','use','conflict_ids')}
                 for r in store.data()['records'] if r['current'] and r['status']!='已失效' and r['needs_review']]
     if args.cmd=='export':
         entries=store.search('',args.scope,args.history)
