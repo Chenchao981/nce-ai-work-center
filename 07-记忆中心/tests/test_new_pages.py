@@ -10,7 +10,8 @@ import os
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from serve import make_server
 from experts import Experts
-from memory import Store,ROOT
+from memory import Store,ROOT,digest
+from knowledge import Knowledge
 from pair_backup import snapshot,restore
 
 
@@ -26,6 +27,10 @@ def run():
         skill.write_text('合成题仅据合同计算',encoding='utf8')
         with make_server(store) as srv:
             srv.experts=Experts(store,skills=base/'skills')
+            doc=base/'demo.md'
+            doc.write_text('# 合成仓库\n\n模拟客户的物料 A01 逐盒扫描 <b>只读</b>。',encoding='utf8')
+            srv.knowledge=Knowledge(store,[dict(id='D1',scope='模拟仓库',title='合成仓库',path=str(doc),
+                owner='甲',version='v1',effective='',expires='',sha256=digest(doc),kind='项目规范')])
             thread=threading.Thread(target=srv.serve_forever,daemon=True)
             thread.start()
             try:

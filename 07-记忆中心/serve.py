@@ -16,6 +16,7 @@ from case_drafts import Drafts
 from auto_check import check_updates, paused
 import pair_backup
 from experts import Experts
+from knowledge import Knowledge
 from expert_context import context
 
 class Handler(BaseHTTPRequestHandler):
@@ -56,11 +57,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/' and self.command=='GET':
             srv.last=time.monotonic()
             return self.answer(200,(ROOT/'web/index.html').read_bytes(),'text/html')
-        if self.command=='GET' and self.path in ('/conflicts','/regression','/experts'):
+        if self.command=='GET' and self.path in ('/conflicts','/regression','/experts','/knowledge'):
             srv.last=time.monotonic()
             page=(ROOT/'web/workspace.html').read_text(encoding='utf8')
             script=(ROOT/'web'/(self.path[1:]+'.js')).read_text(encoding='utf8')
             return self.answer(200,page.replace('/*PAGE*/',script).encode('utf8'),'text/html')
+        if self.command=='GET' and self.path=='/api/knowledge':
+            srv.last=time.monotonic()
+            return self.answer(200,dict(token=srv.token,**srv.knowledge.status()))
         if self.command=='GET' and self.path=='/api/experts':
             srv.last=time.monotonic()
             return self.answer(200,dict(token=srv.token,projects=PROJECTS,
@@ -109,6 +113,15 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d,dict) or {'source_path','reviewed_hash'} & d.keys():
                 return self.answer(400,{'error':'请通过本机命令行核验文件来源'})
             srv.last=time.monotonic()
+            if d.get('op')=='knowledge_refresh':
+                return self.answer(200,srv.knowledge.refresh(force=d.get('force',False)))
+            if d.get('op') in ('knowledge_search','knowledge_evidence'):
+                params=dict(scope=d.get('scope'),history=d.get('history',False),at=d.get('at'))
+                if d['op']=='knowledge_search':
+                    result=srv.knowledge.search(d.get('query'),**params)
+                else:
+                    result=srv.knowledge.evidence(d.get('ref'),**params)
+                return self.answer(200,result)
             if d.get('op') in ('expert_record','expert_trial','expert_answers','expert_scores'):
                 return self.answer(200,srv.experts.change(d))
             if d.get('op') in ('expert_packet','expert_blind'):
@@ -151,6 +164,15 @@ def refresh_checks(srv,trigger):
     return srv.warning
 
 
+def refresh_index(srv):
+    # Index failure must never prevent access to memories and conflict review.
+    try:
+        if srv.knowledge.enabled and srv.knowledge.status()['sources']:
+            srv.knowledge.refresh()
+    except (ValueError,OSError,sqlite3.Error,TypeError):
+        srv.warning='资料索引刷新失败，请在企业知识页检查清单。'
+
+
 def make_server(store,port=0):
     srv=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     srv.timeout=3
@@ -159,6 +181,7 @@ def make_server(store,port=0):
     srv.inbox=Inbox(store)
     srv.engine=Regression(store)
     srv.experts=Experts(store)
+    srv.knowledge=Knowledge(store)
     srv.drafts=Drafts(store)
     srv.warning=''
     srv.last=time.monotonic()
@@ -173,6 +196,7 @@ def main():
         if sys.stdout:
             print(url,flush=True)
         refresh_checks(srv,'启动检查')
+        refresh_index(srv)
         checked=time.monotonic()
         if not a.headless and not webbrowser.open(url):
             raise RuntimeError('无法打开默认浏览器')
@@ -181,6 +205,7 @@ def main():
             srv.handle_request()
             if time.monotonic()-checked>=60:
                 refresh_checks(srv,'运行中检查')
+                refresh_index(srv)
                 checked=time.monotonic()
 
 if __name__=='__main__':
