@@ -13,7 +13,7 @@ from regression import Regression
 from case_drafts import Drafts
 from experts import Experts
 
-NAMES = ('memory.db', 'candidates.db', 'regression.db', 'case_drafts.db', 'experts.db')
+NAMES = ('memory.db', 'candidates.db', 'regression.db', 'case_drafts.db', 'experts.db', 'learning.db')
 
 
 def tables(con):
@@ -53,6 +53,10 @@ def audit(folder):
                   not con.execute('PRAGMA foreign_key_check').fetchone(),'专家库校验失败')
             for table in ('work_records','trials','slots','answers','scores'):
                 stats[table]=con.execute('SELECT count(*) FROM '+table).fetchone()[0]
+    if (folder / NAMES[5]).exists():
+        from learning import audit as audit_observations
+        with connection(folder/NAMES[5], True) as con:
+            stats.update(audit_observations(con))
     if not (folder / NAMES[1]).exists():
         return stats
     with connection(folder / NAMES[1], True) as con:
@@ -106,6 +110,7 @@ def snapshot(store):
     out.mkdir(parents=True)
     sources = {'main':NAMES[0]}
     extra={'scores':Regression(store).path,'examples':Drafts(store).path,'experiments':Experts(store).path}
+    extra['observed'] = store.path.with_name(NAMES[5])
     # One read transaction pins the rollback-journal databases for the full copy.
     with connection(store.path,True) as con:
         verify(con)
@@ -115,7 +120,7 @@ def snapshot(store):
         for schema,path in extra.items():
             if path.exists():
                 con.execute('ATTACH DATABASE ? AS '+schema,(path.as_uri()+'?mode=ro',))
-                sources[schema]=NAMES[{'scores':2,'examples':3,'experiments':4}[schema]]
+                sources[schema]=NAMES[{'scores':2,'examples':3,'experiments':4,'observed':5}[schema]]
         con.execute('BEGIN')
         for schema in sources:
             check(con.execute('PRAGMA '+schema+'.journal_mode').fetchone()[0] in ('delete','truncate','persist'),

@@ -39,6 +39,8 @@
 !/07-记忆中心/case_drafts.py
 !/07-记忆中心/auto_check.py
 !/07-记忆中心/experts.py
+!/07-记忆中心/learning.py
+!/07-记忆中心/tests/test_learning.py
 !/07-记忆中心/knowledge.py
 !/07-记忆中心/knowledge_index.py
 !/07-记忆中心/knowledge_sources.py
