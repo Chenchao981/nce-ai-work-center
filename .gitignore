@@ -39,6 +39,13 @@
 !/07-记忆中心/case_drafts.py
 !/07-记忆中心/auto_check.py
 !/07-记忆中心/experts.py
+!/07-记忆中心/diagnostics.py
+!/07-记忆中心/tests/test_diagnostics.py
+!/07-记忆中心/tests/test_observation_review.py
+!/07-记忆中心/tests/test_learning_ui.py
+!/07-记忆中心/tests/learning.cjs
+!/07-记忆中心/web/learning.js
+!/02-流程/工作观察.md
 !/07-记忆中心/learning.py
 !/07-记忆中心/tests/test_learning.py
 !/07-记忆中心/knowledge.py

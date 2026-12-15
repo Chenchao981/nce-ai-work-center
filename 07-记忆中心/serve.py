@@ -17,6 +17,7 @@ from auto_check import check_updates, paused
 import pair_backup
 from experts import Experts
 from knowledge import Knowledge
+from learning import Learning
 from expert_context import context
 
 class Handler(BaseHTTPRequestHandler):
@@ -57,11 +58,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/' and self.command=='GET':
             srv.last=time.monotonic()
             return self.answer(200,(ROOT/'web/index.html').read_bytes(),'text/html')
-        if self.command=='GET' and self.path in ('/conflicts','/regression','/experts','/knowledge'):
+        if self.command=='GET' and self.path in ('/conflicts','/regression','/experts','/knowledge','/learning'):
             srv.last=time.monotonic()
             page=(ROOT/'web/workspace.html').read_text(encoding='utf8')
             script=(ROOT/'web'/(self.path[1:]+'.js')).read_text(encoding='utf8')
             return self.answer(200,page.replace('/*PAGE*/',script).encode('utf8'),'text/html')
+        if self.command=='GET' and self.path=='/api/learning':
+            srv.last=time.monotonic()
+            return self.answer(200,dict(token=srv.token,**srv.learning.data()))
         if self.command=='GET' and self.path=='/api/knowledge':
             srv.last=time.monotonic()
             return self.answer(200,dict(token=srv.token,**srv.knowledge.status()))
@@ -113,6 +117,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d,dict) or {'source_path','reviewed_hash'} & d.keys():
                 return self.answer(400,{'error':'请通过本机命令行核验文件来源'})
             srv.last=time.monotonic()
+            if d.get('op') in ('learn_review','learn_issue'):
+                return self.answer(200,srv.learning.change(d))
             if d.get('op')=='knowledge_refresh':
                 return self.answer(200,srv.knowledge.refresh(force=d.get('force',False)))
             if d.get('op') in ('knowledge_search','knowledge_evidence'):
@@ -182,6 +188,7 @@ def make_server(store,port=0):
     srv.engine=Regression(store)
     srv.experts=Experts(store)
     srv.knowledge=Knowledge(store)
+    srv.learning=Learning(store)
     srv.drafts=Drafts(store)
     srv.warning=''
     srv.last=time.monotonic()

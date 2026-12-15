@@ -13,6 +13,7 @@ import unicodedata
 from uuid import UUID
 
 from candidates import PRIVATE
+from diagnostics import analyze
 from memory import SECRET, Store, check, connection, norm
 
 SCOPES = ('AI工作中心', '仓库标签自动化')
@@ -84,6 +85,8 @@ def validate_event(item, start, end):
     for name, limit in (SHORT | EXTRA).items():
         if name in e:
             e[name] = clean(e[name], limit)
+    if e['type']=='成功经验':
+        check('evidence' in e and 'conditions' in e,'成功经验需填写验证依据和适用条件')
     if 'skill_hash' in e:
         check(isinstance(e['skill_hash'], str) and re.fullmatch('[0-9a-f]{64}', e['skill_hash']),
               '技能版本必须使用当时的 SHA-256')
@@ -155,7 +158,7 @@ def aggregate(wid, events, reviews):
             outcome = e['type']
     return dict(result, id=wid, version=key([stamp, reviews]), events=events, outcome=outcome,
                 corrections=corrections, start=first['at'], end=events[-1]['at'],
-                review=review, reviews=reviews)
+                review=review, reviews=reviews, candidate=None)
 
 
 def last_window(con):
@@ -283,6 +286,61 @@ class Learning:
             con.execute('INSERT INTO observation_runs(start,end,payload) VALUES(?,?,?)',(start,end,encode(receipt)))
         return dict(ok=True,added=added,tasks=len(groups),window=receipt)
 
+    def change(self, data):
+        check(isinstance(data,dict) and data.get('op') in ('learn_review','learn_issue'),
+              '仅支持人工复核或问题进展')
+        review = data['op']=='learn_review'
+        fields = {'task','verdict','first','minutes'} if review else {'issue','state'}
+        check(set(data)==fields | {'op','version','reviewer','note'}, '表单字段不完整或有多余项')
+        item = dict(data,reviewer=clean(data['reviewer'],32),note=clean(data['note'],240))
+        if review:
+            check(item['verdict'] in ('有问题','无问题','待核') and item['first'] in ('通过','未通过','未知'),
+                  '复核结论不完整')
+            check(item['verdict']!='待核' or item['first']=='未知','待核时首答需标为未知')
+            if item['minutes'] is not None:
+                number(item['minutes'],100000)
+        check(self.path.is_file(),'尚无工作观察')
+        with connection(self.path) as con:
+            con.execute('BEGIN IMMEDIATE')
+            view = self._data(con)
+            target = item['task' if review else 'issue']
+            matches = [r for r in view['tasks' if review else 'issues'] if r['id']==target]
+            check(matches and item['version']==matches[0]['version'],'记录已变更，请刷新后复核')
+            obj = matches[0]
+            item['at'] = int(time.time())
+            if review:
+                check(obj['outcome']!='撤回','任务已撤回')
+                item['stamp'] = key(obj['events'])
+            else:
+                check(item['state'] in obj['allowed'],'问题状态不能跳步，请重新核实')
+                item.update(related=obj['tasks'],last=obj['last'],signals_seen=obj['signals_seen'])
+            con.execute('INSERT INTO assessments(object,payload) VALUES(?,?)',(target,encode(item)))
+        return dict(ok=True,id=target)
+
+    def _candidates(self, tasks):
+        """Read source identities only, never give a candidate the status of a fact."""
+        if not tasks:
+            return ''
+        path = self.path.with_name('candidates.db')
+        refs = set()
+        try:
+            if not path.is_file():
+                return '未找到候选库，是否关联候选保持未知'
+            with connection(path, True) as con:
+                con.execute('BEGIN')
+                refs.update(map(tuple,con.execute(
+                    'SELECT scope,thread_id,turn_id FROM candidates WHERE scope IN (?,?)',SCOPES)))
+                if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='evidence'").fetchone():
+                    refs.update(map(tuple,con.execute("""
+                        SELECT c.scope,json_extract(e.item,'$.thread_id'),json_extract(e.item,'$.turn_id')
+                        FROM evidence e JOIN candidates c ON e.candidate_id=c.id
+                        WHERE c.scope IN (?,?)""", SCOPES)))
+        except (sqlite3.Error, OSError):
+            return '候选来源无法核对，关联保持未知'
+        for t in tasks:
+            t['candidate'] = any((e['scope'],e['thread_id'],e['turn_id']) in refs for e in t['events'])
+        return ''
+
     def _data(self, con):
         groups, actions, reviews = {}, [], defaultdict(list)
         window = None
@@ -298,7 +356,8 @@ class Learning:
         tasks = [aggregate(wid,items,reviews[wid]) for wid,items in groups.items()]
         tasks.sort(key=lambda t:(-t['end'],t['id']))
         return dict(scopes=SCOPES,paused=self.flag.exists(),window=window,warning=self._warning(window),
-                    tasks=tasks)
+                    candidate_warning=self._candidates(tasks),
+                    tasks=tasks,**analyze(tasks, actions, int(time.time())))
 
     def data(self):
         if not self.path.exists():
@@ -320,7 +379,11 @@ def main():
         return engine.plan()
     if args.action=='report':
         panel = engine.data()
-        return {k:panel[k] for k in ('paused','window','warning')} | {'tasks':len(panel['tasks'])}
+        return {k:panel[k] for k in ('paused','window','warning')} | {
+            'tasks':len(panel['tasks']), 'issues':len(panel['issues']),
+            'priority':[dict(id=i['id'],scope=i['scope'],category=i['category'],risk=i['risk'])
+                        for i in panel['issues'] if i['state'] not in ('关闭','误报')][:3],
+            'week_total':panel['weekly']['total'], 'week_unknown':panel['weekly']['unknown']}
     d = json.load(sys.stdin)
     check(isinstance(d,dict), '需要 JSON 对象')
     if args.action=='fail':

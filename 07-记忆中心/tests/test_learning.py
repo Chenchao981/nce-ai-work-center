@@ -104,7 +104,8 @@ class WorkTests(TestCase):
         self.assertNotIn('learning.db',pair_backup.validate(old)['sha256'])
         copy = pair_backup.restore(pair_backup.snapshot(self.store),self.store.path.parent/'restored')
         other = Learning(Store(copy/'memory.db',create=False))
-        self.assertEqual(other.data(),self.obs.data())
+        for k in ('window','tasks','warning'):
+            self.assertEqual(other.data()[k],self.obs.data()[k])
         with connection(other.path,True) as con:
             self.assertEqual(audit(con)['observed_tasks'],1)
         self.assertEqual(digest(self.store.path),prev)
