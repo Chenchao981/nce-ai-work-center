@@ -42,9 +42,15 @@ label{display:block;margin:12px 0;font-weight:600}label input,label textarea,lab
 textarea{resize:vertical}#alert{padding:10px;margin:10px 0}#close{border:none}
 .stats{display:flex;gap:10px;flex-wrap:wrap}.stats .card{flex:1;padding:12px 16px;min-width:110px}.stats b{font-size:20px;display:block}
 @media(max-width:850px){.layout,.pair{grid-template-columns:1fr}#list{max-height:245px;position:static}#detail{padding:15px}.lead{margin:13px 0}nav{gap:14px;font-size:13px;min-height:53px}nav a.active{padding:14px 0}nav a:first-child{font-size:14px;margin:0}.tools select{max-width:100%}.card{padding:12px}h1{font-size:22px}.tools>*{flex:1 1 auto}.tools input{flex-basis:100%}}
+.data{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin:12px 0}
+.data>div{border-radius:8px;background:#f4f7f9;padding:9px 12px}.data b{display:block;font-size:17px}
+#detail h2{margin:10px 0}.row b{font-size:15px}.row:hover{background:#eef6f5}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}th,td{padding:7px 9px;border-bottom:1px solid var(--edge)}th{background:#f4f7f9}
+.scroll{overflow:auto}nav{flex-wrap:nowrap;overflow-x:auto}nav a{white-space:nowrap}
+@media(max-width:650px){nav{gap:15px}nav a{font-size:13px}nav a:first-child{font-size:13px}.data{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body>
-<header><nav><a href="/">‹ 记忆中心</a><a href="/conflicts">规则冲突</a><a href="/regression">错误复测</a></nav></header>
+<header><nav><a href="/">‹ 记忆中心</a><a href="/conflicts">规则冲突</a><a href="/regression">错误复测</a><a href="/experts">专家能力</a></nav></header>
 <main class="shell">
 <div class="spread lead"><div><h1 id="title"></h1><p id="subtitle" class="muted"></p></div>
 <div class="buttons" id="controls"><button id="refresh">刷新</button></div></div>
@@ -100,6 +106,29 @@ function field(name,label,rows=0,limit=500,required=true){
   const el=node(rows?'textarea':'input');el.name=name;el.maxLength=limit;el.required=required;el.autocomplete='off';
   if(rows)el.rows=rows;
   const l=node('label','',label);l.append(el);return l;
+}
+function choice(name,label,options,value){
+  const el=node('select');el.name=name;
+  fill(el,options.map(x=>Array.isArray(x)?x:[x,x]));
+  if(value!=null)el.value=value;
+  const l=node('label','',label);l.append(el);return l;
+}
+function tiles(values,cls='data'){
+  const wrap=div(cls);
+  for(const [label,value] of Object.entries(values)){
+    const box=div(cls==='stats'?'card':'');
+    box.append(div('muted',label),node('b','',value??'—'));wrap.append(box)
+  }
+  return wrap
+}
+function grid(head,rows){
+  const wrap=div('scroll'),table=node('table');
+  for(const [i,row] of [head,...rows].entries()){
+    const tr=node('tr');
+    for(const v of row)tr.append(node(i?'td':'th','',v??'—'));
+    table.append(tr)
+  }
+  wrap.append(table);return wrap
 }
 function openForm(caption,action,fields,save){
   $('caption').textContent=caption;$('fields').replaceChildren(...fields);

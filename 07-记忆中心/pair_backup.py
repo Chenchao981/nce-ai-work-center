@@ -11,8 +11,9 @@ from memory import Store, check, connection, digest, integrity, now, verify, nor
 from candidates import Inbox
 from regression import Regression
 from case_drafts import Drafts
+from experts import Experts
 
-NAMES = ('memory.db', 'candidates.db', 'regression.db', 'case_drafts.db')
+NAMES = ('memory.db', 'candidates.db', 'regression.db', 'case_drafts.db', 'experts.db')
 
 
 def tables(con):
@@ -46,6 +47,12 @@ def audit(folder):
                         check(decisions.get(row['decision_id'])==row['conflict_id'],'草稿裁决不匹配')
                     if payload['record_id'] is not None:
                         check(records.get(payload['record_id'])==payload['scope'],'草稿正式记录不匹配')
+    if (folder/NAMES[4]).exists():
+        with connection(folder/NAMES[4],True) as con:
+            check(con.execute('PRAGMA integrity_check').fetchone()[0]=='ok' and
+                  not con.execute('PRAGMA foreign_key_check').fetchone(),'专家库校验失败')
+            for table in ('work_records','trials','slots','answers','scores'):
+                stats[table]=con.execute('SELECT count(*) FROM '+table).fetchone()[0]
     if not (folder / NAMES[1]).exists():
         return stats
     with connection(folder / NAMES[1], True) as con:
@@ -98,7 +105,7 @@ def snapshot(store):
     out = store.backups / '配套' / stamp
     out.mkdir(parents=True)
     sources = {'main':NAMES[0]}
-    extra={'scores':Regression(store).path,'examples':Drafts(store).path}
+    extra={'scores':Regression(store).path,'examples':Drafts(store).path,'experiments':Experts(store).path}
     # One read transaction pins the rollback-journal databases for the full copy.
     with connection(store.path,True) as con:
         verify(con)
@@ -108,7 +115,7 @@ def snapshot(store):
         for schema,path in extra.items():
             if path.exists():
                 con.execute('ATTACH DATABASE ? AS '+schema,(path.as_uri()+'?mode=ro',))
-                sources[schema]=NAMES[2 if schema=='scores' else 3]
+                sources[schema]=NAMES[{'scores':2,'examples':3,'experiments':4}[schema]]
         con.execute('BEGIN')
         for schema in sources:
             check(con.execute('PRAGMA '+schema+'.journal_mode').fetchone()[0] in ('delete','truncate','persist'),

@@ -277,7 +277,7 @@ function navigation(){
   const mobile=[];
   for(const [key,label] of Object.entries(views)){
     if(key==='review'){
-      const routes=[['conflicts','规则冲突',data.open_conflicts??'—'],['regression','错误复测','查看']];
+      const routes=[['conflicts','规则冲突',data.open_conflicts??'—'],['regression','错误复测','查看'],['experts','专家能力','A/B']];
       for(const [slug,title,count] of routes){
         const link=button(title,()=>location.assign('/'+slug));
         link.prepend(icon(slug==='conflicts'?'review':'body'));
