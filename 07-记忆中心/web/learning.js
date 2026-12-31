@@ -49,6 +49,8 @@ function draw(){
     o?meta(stamp(o.start)+' 至 '+stamp(o.end),'北京时间',o.threads+' 个对话',o.turns+' 轮',o.events+' 条事件'):muted('请等待首次完整扫描，再判断覆盖情况。')));
   if(data.candidate_warning)win.append(div('notice',data.candidate_warning));
   if(data.warning)win.append(div('notice',data.warning));
+  if(data.incomplete_successes)win.append(div('notice',
+    data.incomplete_successes+' 条历史经验缺少验证依据或适用条件。可在工作记录中筛选“经验待核”。'));
   if(!token)win.append(div('notice','以下为上一次读取的结果，刷新成功后可继续操作。'));
   win.style.marginBottom='12px';
   const active=data.issues.filter(openIssue),due=new Set([...w.sample,...w.required].filter(k=>taskMap.has(k)&&!decided(taskMap.get(k))));
@@ -58,15 +60,20 @@ function draw(){
   if(weekly){drawWeekly(w);return}
   const tasks=view==='tasks';
   fill(scope,[['','全部试点'],...data.scopes.map(s=>[s,s])]);
-  fill(statusFilter,tasks?[['','全部任务'],['due','近七日待复核'],['required','近七日必查'],['sample','近七日随机抽查'],['pending','未复核或待核'],['done','已判定'],['success','成功经验']]
+  fill(statusFilter,tasks?[['','全部任务'],['due','近七日待复核'],['required','近七日必查'],['sample','近七日随机抽查'],['pending','未复核或待核'],['done','已判定'],['success','成功经验'],['incomplete','经验待核']]
     :[['','全部状态'],['open','在办'],...[...new Set(data.issues.map(i=>i.state))].map(s=>[s,s])]);
   search.placeholder=tasks?'搜索任务、主题或证据':'搜索主题、初判或建议';
   renderList()
+}
+function missingDetails(e){
+  if(e.type!=='成功经验')return '';
+  return [!e.evidence&&'验证依据',!e.conditions&&'适用条件'].filter(Boolean).join('和')
 }
 function taskMarks(t){
   const w=data.weekly,a=[tag(verdict(t),decided(t)?verdict(t)==='有问题'?'bad':'ok':'warn')];
   if(w.required.includes(t.id))a.push(tag('必查','warn'));
   if(w.sample.includes(t.id))a.push(tag('抽查'));
+  if(t.events.some(missingDetails))a.push(tag('经验待核','warn'));
   return line(...a)
 }
 function issueMarks(i){
@@ -86,7 +93,8 @@ function renderList(){
     if(filter==='required'||filter==='sample')return w[filter].includes(r.id);
     if(filter==='pending')return !decided(r);
     if(filter==='done')return decided(r);
-    if(filter==='success')return r.events.some(e=>e.type==='成功经验');
+    if(filter==='success')return r.events.some(e=>e.type==='成功经验'&&!missingDetails(e));
+    if(filter==='incomplete')return r.events.some(missingDetails);
     return true
   });
   const list=$('list'),p=$('detail');
@@ -125,7 +133,9 @@ function historyPanel(rows){
 }
 function eventPanel(e,blind=false){
   const d=div('block');
-  d.append(line(tag(e.type),meta(stamp(e.at),e.role)),pre(e.summary));
+  const missing=missingDetails(e);
+  d.append(line(missing?tag('经验待核','warn'):tag(e.type),meta(stamp(e.at),e.role)),pre(e.summary));
+  if(missing)d.append(muted('原记录缺少'+missing+'，请核实后再复用。'));
   if(e.conditions)d.append(muted('适用条件　'+e.conditions));
   if(e.evidence)d.append(div('pre','依据　'+e.evidence));
   if(e.counter)d.append(div('pre','反证　'+e.counter));

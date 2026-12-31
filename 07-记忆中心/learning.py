@@ -74,7 +74,11 @@ def uuid_field(s):
     return str(v)
 
 
-def validate_event(item, start, end):
+def incomplete_success(e):
+    return e['type'] == '成功经验' and not (e.get('evidence') and e.get('conditions'))
+
+
+def validate_event(item, start, end, *, require_details=True):
     check(isinstance(item, dict) and REQ <= item.keys() <= REQ | OPTION, '事件字段缺失或含未允许字段')
     e = item.copy()
     check(e['scope'] in SCOPES and e['type'] in TYPES, '不在试点范围或事件类型无效')
@@ -85,8 +89,8 @@ def validate_event(item, start, end):
     for name, limit in (SHORT | EXTRA).items():
         if name in e:
             e[name] = clean(e[name], limit)
-    if e['type']=='成功经验':
-        check('evidence' in e and 'conditions' in e,'成功经验需填写验证依据和适用条件')
+    if require_details:
+        check(not incomplete_success(e), '成功经验需填写验证依据和适用条件')
     if 'skill_hash' in e:
         check(isinstance(e['skill_hash'], str) and re.fullmatch('[0-9a-f]{64}', e['skill_hash']),
               '技能版本必须使用当时的 SHA-256')
@@ -171,7 +175,9 @@ def audit(con):
     groups = records(con)
     for events in groups.values():
         for e in events:
-            check(validate_event(e, 0, 10**10) == e, '观察数据格式错误')
+            # v2.1.0 allowed absent success details. Validate every supplied field
+            # without changing the payload, review stamp or schema-1 manifest counts.
+            check(validate_event(e, 0, 10**10, require_details=False) == e, '观察数据格式错误')
     return dict(observed_tasks=len(groups), observations=sum(map(len,groups.values())),
                 observation_runs=con.execute('SELECT count(*) FROM observation_runs').fetchone()[0],
                 assessments=con.execute('SELECT count(*) FROM assessments').fetchone()[0])
@@ -253,7 +259,10 @@ class Learning:
         start = number(batch['start'], end)
         threads, turns = number(batch['threads']), number(batch['turns'])
         check(isinstance(batch['events'],list) and len(batch['events']) <= 5000,'请输入完整的事件数组')
-        events = [validate_event(e,start,end) for e in batch['events']]
+        # Overlapping windows can repeat old events. Defer only the presence
+        # check until we can verify an exact match in the same transaction.
+        new_db = not self.path.is_file()
+        events = [validate_event(e,start,end,require_details=new_db) for e in batch['events']]
         check(len({e['thread_id'] for e in events}) <= threads and
               len({(e['thread_id'],e['turn_id']) for e in events}) <= turns,'扫描计数少于事件来源')
         receipt = dict(start=start,end=end,threads=threads,turns=turns,events=len(events))
@@ -262,6 +271,11 @@ class Learning:
             for sql in SCHEMA:
                 con.execute(sql)
             con.execute('BEGIN IMMEDIATE')
+            for e in events:
+                if incomplete_success(e):
+                    check(con.execute('SELECT 1 FROM observations WHERE source=? AND payload=?',
+                                      (event_id(e), encode(e))).fetchone(),
+                          '成功经验需填写验证依据和适用条件')
             previous = last_window(con)
             if previous:
                 check(start <= previous['end'], '扫描窗口有缺口，请补扫')
@@ -355,8 +369,9 @@ class Learning:
                     actions.append(item)
         tasks = [aggregate(wid,items,reviews[wid]) for wid,items in groups.items()]
         tasks.sort(key=lambda t:(-t['end'],t['id']))
+        incomplete = sum(incomplete_success(e) for task in tasks for e in task['events'])
         return dict(scopes=SCOPES,paused=self.flag.exists(),window=window,warning=self._warning(window),
-                    candidate_warning=self._candidates(tasks),
+                    candidate_warning=self._candidates(tasks),incomplete_successes=incomplete,
                     tasks=tasks,**analyze(tasks, actions, int(time.time())))
 
     def data(self):
@@ -379,7 +394,7 @@ def main():
         return engine.plan()
     if args.action=='report':
         panel = engine.data()
-        return {k:panel[k] for k in ('paused','window','warning')} | {
+        return {k:panel[k] for k in ('paused','window','warning','incomplete_successes')} | {
             'tasks':len(panel['tasks']), 'issues':len(panel['issues']),
             'priority':[dict(id=i['id'],scope=i['scope'],category=i['category'],risk=i['risk'])
                         for i in panel['issues'] if i['state'] not in ('关闭','误报')][:3],
