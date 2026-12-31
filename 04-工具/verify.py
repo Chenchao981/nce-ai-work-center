@@ -23,9 +23,39 @@ def runpy(*args):
 
 class Installation(unittest.TestCase):
     def test_global_preserved(self):
-        old=(ROOT/'06-维护/安装前/AGENTS.md.bak').read_bytes()
-        self.assertTrue((C/'AGENTS.md').read_bytes().startswith(old))
-        self.assertEqual(txt(C/'AGENTS.md').count(txt(ROOT/'02-流程/全局增补.md').strip()),1)
+        maintenance=ROOT/'06-维护'
+        old=maintenance/'安装前/AGENTS.md.bak'
+        before=maintenance/'全局规范精简前/AGENTS.md.bak'
+        hashes=json.loads(txt(before.with_name('校验.json')))
+        for name,path in [('安装前',old),('精简前',before)]:
+            self.assertEqual(digest(path),hashes[name].upper(),f'{name}备份发生变化')
+        self.assertTrue(before.read_bytes().startswith(old.read_bytes()),'精简前备份缺少原个人规范')
+
+        personal=txt(maintenance/'个人规范.md').rstrip()
+        workflow=txt(ROOT/'02-流程/全局增补.md').strip()
+        guidance=txt(C/'AGENTS.md')
+        self.assertTrue(guidance==personal+'\n\n'+workflow+'\n','全局 AGENTS.md 与个人规范、全局增补拼接结果不符')
+        for marker in ['<!-- NCE-workflow-v1 -->','<!-- /NCE-workflow-v1 -->']:
+            self.assertEqual(guidance.count(marker),1,marker)
+        self.assertTrue(workflow.startswith('<!-- NCE-workflow-v1 -->'))
+        self.assertTrue(workflow.endswith('<!-- /NCE-workflow-v1 -->'))
+        for term in ['保持独立判断','.remember/remember.md','接着上次需求继续','写交接文档']:
+            self.assertTrue(term in personal,f'个人规范缺少 {term}')
+        for term in ['nce-team','nce-memory',str(ROOT/'07-记忆中心/memory.db'),
+                     '自动分派子助手','禁止递归分派','独立复核','只评审不实施',
+                     '核对来源','仅在用户明确要求','回读验证','不检索']:
+            self.assertTrue(term in workflow,f'全局增补缺少 {term}')
+    def test_global_source(self):
+        result=runpy(ROOT/'07-记忆中心/memory.py','search','沟通习惯','--layer','L1','--scope','全局')
+        self.assertEqual(result.returncode,0,result.stderr)
+        rows=[r for r in json.loads(result.stdout)['records']
+              if r['scope']=='全局' and r['topic']=='沟通习惯']
+        self.assertEqual(len(rows),1)
+        row=rows[0]
+        self.assertEqual(Path(row['source_path']),C/'AGENTS.md')
+        self.assertEqual(row['source_hash'].upper(),digest(C/'AGENTS.md'),'请复核全局来源，切勿自动重签')
+        self.assertEqual(row['source_state'],'一致')
+        self.assertFalse(row['needs_review'])
     def test_agents(self):
         for n in ROLES:
             t=tomllib.loads(txt(C/'agents'/f'{n}.toml'))
@@ -42,13 +72,16 @@ class Installation(unittest.TestCase):
     def test_discovery(self):
         result=subprocess.run(['codex','debug','prompt-input','NCE 配置自检'],cwd=ROOT,encoding='utf-8',capture_output=True,timeout=60)
         self.assertEqual(result.returncode,0)
+        messages=json.loads(result.stdout)
+        instructions='\n'.join(part.get('text','') for msg in messages
+            for part in msg.get('content',[])).replace('\r\n','\n')
+        self.assertTrue(txt(C/'AGENTS.md').strip() in instructions,'CLI 未加载完整全局指令')
+        self.assertEqual(instructions.count('<!-- NCE-workflow-v1 -->'),1)
         out=result.stdout
-        self.assertIn('NCE-workflow-v1',out)
-        self.assertIn('自动分派子助手',out)
         for s in SKILLS:
-            self.assertIn(s+'/SKILL.md',out.replace('\\\\','/'))
+            self.assertTrue(s+'/SKILL.md' in out.replace('\\\\','/'),f'CLI 未发现技能 {s}')
         for n in ROLES:
-            self.assertIn(n+':',out)
+            self.assertTrue(n+':' in out,f'CLI 未发现角色 {n}')
     def test_routing(self):
         guidance=txt(C/'AGENTS.md')
         spec=txt(ROOT/'02-流程/协作.md')

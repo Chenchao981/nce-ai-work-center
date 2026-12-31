@@ -12,6 +12,21 @@ FILES = [f'agents/nce_{n}.toml' for n in ROLES]+[
     f'skills/nce-{s}/{f}' for s in SKILLS for f in ('SKILL.md','agents/openai.yaml')]
 DOCS = ['全局增补.md','协作.md']
 
+def validate_workflow(text):
+    """Check the reusable workflow without requiring a particular user's profile."""
+    start, end = '<!-- NCE-workflow-v1 -->', '<!-- /NCE-workflow-v1 -->'
+    if not (text.strip().startswith(start) and text.strip().endswith(end)
+            and text.count(start) == text.count(end) == 1):
+        raise ValueError('全局增补的起止标记缺失或重复')
+    required = [r'{{WORK_CENTER}}\02-流程\协作.md', r'{{WORK_CENTER}}\07-记忆中心\memory.db',
+                r'{{WORK_CENTER}}\01-知识库\业务导航.md', '{{COST_DIR}}',
+                'nce-team', 'nce-memory', 'nce-cost', '自动分派子助手', '禁止递归分派',
+                '金额归因', '独立复算', '不检索', '仅在用户明确要求', '回读验证',
+                *('nce_'+role for role in ROLES)]
+    for term in required:
+        if term not in text:
+            raise ValueError(f'全局增补缺少 {term}')
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('command',choices=['capture','check','render'])
@@ -28,8 +43,12 @@ def main():
         if src.is_symlink() or not src.is_file():
             raise SystemExit(f'缺少预期的常规文件 {src}')
         text=src.read_text(encoding='utf-8-sig')
+        if rel == '全局增补.md' and not capture:
+            validate_workflow(text)
         for path,key in pairs:
             text=text.replace(path,key) if capture else text.replace(key,path)
+        if rel == '全局增补.md' and capture:
+            validate_workflow(text)
         if capture and ('\\users\\' in text.casefold() or str(Path.home()) in text):
             raise SystemExit(f'模板含个人目录，拒绝导出 {rel}')
         if args.command=='check':

@@ -4,7 +4,7 @@ import sys
 import tomllib
 from pathlib import Path
 import yaml
-from profiles import ROOT, FILES, DOCS
+from profiles import ROOT, FILES, DOCS, validate_workflow
 
 def run(folder, *args):
     subprocess.run([sys.executable,'-B','-X','utf8',*args],cwd=ROOT/folder,check=True)
@@ -14,6 +14,8 @@ def main():
         text=(ROOT/'codex'/rel).read_text(encoding='utf-8')
         if not text.strip():
             raise ValueError(rel)
+        if rel=='全局增补.md':
+            validate_workflow(text)
         if rel.endswith('.toml'):
             agent=tomllib.loads(text)
             if agent['name']!=Path(rel).stem or not agent['developer_instructions']:
